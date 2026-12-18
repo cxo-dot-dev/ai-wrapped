@@ -66,6 +66,8 @@ Do **not** stop at just the built-in paths in `extract.py`! Check read-only for 
 - **Zed AI** (`~/Library/Application Support/Zed` / `~/.local/share/zed`)
 - **Gemini CLI / Copilot CLI / Warp AI / Factory / Devin / custom local agent logs**
 
+Also discover the **broader AI ecosystem** separately from coding sessions. Inspect configured MCP server aliases (Codex, Claude Code, Cursor, and any other harness), enabled integrations or installed plugin manifests, and the current agent's available connected-tool inventory where accessible. Look for actual tool-call evidence in local session logs when available. The extractor discovers common local MCP configurations, but it cannot see every managed or remote integration automatically. Include stable, meaningful tool or service names once, group them by category, and describe whether they were observed in activity or merely configured. Do not treat a catalog cache, an installed-but-disabled integration, or an available tool as evidence of use. Never copy endpoints, commands, credentials, or private project identifiers. Mark private aliases with `private: true` and provide a reviewed `public_name` only when safe. Recompute the distinct count from the resulting lanes and keep both headline and ecosystem totals aligned. A small or empty ecosystem is valid.
+
 When you find real 2026 sessions in any of those tools:
 1. Merge their active dates into `rhythm.daily` and monthly totals into `eras`.
 2. Add any **publicly released** model usage into `unified_models` (still strictly excluding any non-public, preview, or internal model IDs).

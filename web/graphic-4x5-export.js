@@ -1,3 +1,4 @@
+import { ecosystemTools } from "./ecosystem.js";
 // Dynamic 20-Slide Graphic Poster 4:5 (1080x1350) Renderer for cxo-dot-dev/ai-wrapped
 // - Strict 80px safe margins on ALL 4 sides (x: 80..1000, y: 80..1270)
 // - 100% data-driven from wrapped-2026.json for any user + full Privacy Mode support
@@ -250,24 +251,12 @@ function drawLogoStrip(ctx, logos, keys, x, y, size = 48, gap = 14, opts = {}) {
   return cx - gap;
 }
 
-function collectToolList(d) {
-  const out = [];
-  const seen = new Set();
-  for (const lane of d?.ecosystem?.tool_stack || []) {
-    for (const t of lane.tools || []) {
-      const nm = t?.name || String(t || "");
-      if (nm && !seen.has(nm.toLowerCase())) {
-        seen.add(nm.toLowerCase());
-        out.push(nm);
-      }
-    }
-  }
-  if (!out.length) return ["Claude Code", "Codex", "Cursor", "Gemini", "GitHub"];
-  return out;
+function collectToolList(d, privacy = false) {
+  return ecosystemTools(d, privacy).map((tool) => tool.name);
 }
 
-function collectCoreLogos(d, max = 6) {
-  const tools = collectToolList(d);
+function collectCoreLogos(d, max = 6, privacy = false) {
+  const tools = collectToolList(d, privacy);
   const picked = [];
   const seenKey = new Set();
   for (const t of tools) {
@@ -277,13 +266,6 @@ function collectCoreLogos(d, max = 6) {
       picked.push(k);
     }
     if (picked.length >= max) break;
-  }
-  for (const fb of ["claude", "codex", "cursor", "antigravity", "github", "figma"]) {
-    if (picked.length >= max) break;
-    if (!seenKey.has(fb)) {
-      seenKey.add(fb);
-      picked.push(fb);
-    }
   }
   return picked.slice(0, max);
 }
@@ -344,7 +326,7 @@ export async function renderGraphic4x5(canvas, slideId, d, { themeKey = "auto", 
       bg: "#1B1B18", fg: "#E7A92C", border: "#FF3707", angle: -0.02, font: '700 22px "JetBrains Mono", monospace', padX: 20, h: 48,
     });
 
-    const coreLogos = collectCoreLogos(d, 6);
+    const coreLogos = collectCoreLogos(d, 6, privacy);
     drawLogoStrip(ctx, logos, coreLogos, M, 1086, 68, 16, {
       border: p.isLight ? "#1B1B18" : "#FAFAF8", borderWidth: 3, shadow: p.shadow, shadowOff: 6,
     });
@@ -1234,8 +1216,8 @@ export async function renderGraphic4x5(canvas, slideId, d, { themeKey = "auto", 
   // 16 OS — Dynamic Brand Logo Quilt Poster!
   // ------------------------------------------------------------------
   } else if (slideId === "os") {
-    const tools = collectToolList(d);
-    const totalTools = d.ecosystem?.connected_tools_total || h.connected_tools || tools.length;
+    const tools = collectToolList(d, privacy);
+    const totalTools = tools.length;
     drawSafeHeader(ctx, p, idx, total, `YOUR AI STUDIO STACK // ${totalTools} TOOLS`);
 
     const numStr = String(totalTools);
@@ -1246,21 +1228,21 @@ export async function renderGraphic4x5(canvas, slideId, d, { themeKey = "auto", 
 
     ctx.fillStyle = p.fg;
     ctx.font = '700 54px "Space Grotesk", sans-serif';
-    ctx.fillText("SEPARATE TOOLS", M + nw, 224);
+    ctx.fillText(totalTools === 1 ? "TOOL" : "TOOLS", M + nw, 224);
     ctx.fillStyle = p.isLight ? "#1A22D6" : "#E7A92C";
     ctx.font = 'italic 400 66px "Instrument Serif", Georgia, serif';
-    ctx.fillText("wired into one machine.", M + nw, 292);
+    ctx.fillText("identified in your AI stack.", M + nw, 292);
 
     // Adaptive quilt grid: 3x2 for <=6 tools, 4x3 for <=12, 6x4 for 13+!
     const count = Math.min(tools.length, 24);
     const cols = count <= 6 ? 3 : count <= 12 ? 4 : 6;
-    const rows = Math.ceil(count / cols);
+    const rows = Math.max(1, Math.ceil(count / cols));
     const gap = cols <= 4 ? 22 : 18;
     const cardW = (CW - gap * (cols - 1)) / cols;
     const availH = 770;
     const cardH = Math.min(280, Math.floor((availH - gap * (rows - 1)) / rows));
     const tileSize = Math.min(126, Math.round(Math.min(cardW, cardH) * 0.56));
-    const startY = 342;
+    const startY = 342 + Math.max(0, (availH - rows * cardH - gap * (rows - 1)) / 2);
 
     tools.slice(0, 24).forEach((name, i) => {
       const col = i % cols;
@@ -1293,8 +1275,8 @@ export async function renderGraphic4x5(canvas, slideId, d, { themeKey = "auto", 
     ctx.font = '700 19px "JetBrains Mono", monospace';
     ctx.fillText(
       extra > 0
-        ? fitText(ctx, `+ ${extra} MORE WIRED VIA MCP, CLI & LOCAL WORKFLOWS`, CW)
-        : "ALL DETECTED LOCALLY ACROSS AGENTS, EDITORS, MCP & GIT",
+        ? fitText(ctx, `+ ${extra} MORE IDENTIFIED TOOLS`, CW)
+        : totalTools ? "DETECTED OR CONFIGURED TOOLS" : "NO LOCAL TOOLS IDENTIFIED",
       M, 1172
     );
 

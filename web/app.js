@@ -1,3 +1,4 @@
+import { ecosystemLanes, ecosystemTools } from "./ecosystem.js";
 import { renderToolLogos, renderProviderLogo } from "./logos.js";
 import {
   drawCollectiblePoster,
@@ -219,7 +220,8 @@ function renderProgress() {
 /* ---------- Individual Slide Renderers ---------- */
 function renderCover(d) {
   const h = d.headline;
-  const coverTools = [...new Set(d.ecosystem.tool_stack.flatMap((lane) => lane.tools.map((tool) => tool.name)))];
+  const detectedTools = ecosystemTools(d, state.privacy).map((tool) => tool.name);
+  const coverTools = detectedTools.slice(0, 6);
   const toolBadges = coverTools
     .map(
       (name) => `
@@ -287,8 +289,8 @@ function renderCover(d) {
       </div>
 
       <div class="cover-tools-footer">
-        <span class="cover-tools-label">VERIFIED FROM</span>
-        <div class="cover-tools-list">${toolBadges}</div>
+        <span class="cover-tools-label">LOCAL TOOLKIT</span>
+        <div class="cover-tools-list">${toolBadges}${detectedTools.length > coverTools.length ? `<span class="cover-tool-pill">+${detectedTools.length - coverTools.length} more</span>` : ""}</div>
       </div>
     </div>
   `;
@@ -895,26 +897,29 @@ function renderQuoteSpotlight(d, kind, kickerNum, kickerLabel, headingHtml) {
 }
 
 function renderOS(d) {
-  const eco = d.ecosystem;
+  const lanes = ecosystemLanes(d, state.privacy);
+  const count = lanes.reduce((total, lane) => total + lane.tools.length, 0);
+  const configured = lanes.some((lane) => lane.tools.some((tool) => tool.detail === "Configured MCP server" || tool.private));
   return `
-    <div class="slide-content">
+    <div class="slide-content ecosystem-content${lanes.length <= 2 ? " sparse" : ""}">
       <div>
-        <div class="kicker"><span class="kicker-pill">15 // ECOSYSTEM OF TOOLS</span><span>${eco.connected_tools_total} SEPARATE TOOLS WIRED INTO ONE MAC</span></div>
-        <h2 class="hero-title" style="font-size:clamp(28px,4.2vw,44px)">More integrations than most <span class="accent-gold">Series B startups</span>.</h2>
+        <div class="kicker"><span class="kicker-pill">15 // ECOSYSTEM OF TOOLS</span><span>LOCAL TOOL INVENTORY</span></div>
+        <h2 class="hero-title" style="font-size:clamp(28px,4.2vw,44px)">${count ? `<span class="accent-gold">${count} ${count === 1 ? "tool" : "tools"}</span> in your AI ecosystem.` : "No local tools were identified yet."}</h2>
+        ${configured ? '<p class="hero-sub">Activity sources and configured MCP servers are shown separately.</p>' : ""}
       </div>
 
       <div class="eco-lanes">
-        ${eco.tool_stack.map((lane, idx) => `
-          <div class="eco-lane ${idx === eco.tool_stack.length - 1 ? "wide" : ""}">
+        ${lanes.map((lane, idx) => `
+          <div class="eco-lane ${idx === lanes.length - 1 && lanes.length % 2 ? "wide" : ""}">
             <div class="eco-lane-title">
-              <span class="eco-dot" style="background:${lane.color}"></span>
+              <span class="eco-dot" style="background:${escapeHtml(lane.color)}"></span>
               <span>${escapeHtml(lane.category)}</span>
             </div>
             <div class="eco-chips">
-              ${lane.tools.map((t) => `
-                <span class="eco-chip" title="${escapeHtml(t.name)} — ${escapeHtml(t.detail)}">
-                  ${renderToolLogos(t.name)}
-                  <strong>${escapeHtml(t.name)}</strong>
+              ${lane.tools.map((tool) => `
+                <span class="eco-chip" title="${escapeHtml(tool.name)} — ${escapeHtml(tool.detail)}">
+                  ${renderToolLogos(tool.name)}
+                  <strong>${escapeHtml(tool.name)}</strong>
                 </span>
               `).join("")}
             </div>

@@ -1,3 +1,4 @@
+import { ecosystemLanes } from "./ecosystem.js";
 // Purpose-Built 600x1600 Viral X Tall-Strip Renderer (20 Slides)
 // Engineered for X's 20-image carousel & tall tap-to-expand format:
 // - Top band (0..470): Bold Swiss masthead + dramatic editorial headline
@@ -1023,11 +1024,12 @@ export async function renderTallSlide(canvas, slideId, d, { themeKey = "auto", p
     });
 
   } else if (slideId === "os") {
-    const eco = d.ecosystem;
-    drawHeadline(ctx, `${eco.connected_tools_total} separate tools wired into *one Mac.*`, PAD, 146, CW, 46, t.fg, "#E7A92C", 3);
+    const lanes = ecosystemLanes(d, privacy);
+    const count = lanes.reduce((sum, lane) => sum + lane.tools.length, 0);
+    drawHeadline(ctx, count ? `${count} ${count === 1 ? "tool" : "tools"} in your *AI ecosystem.*` : "No local tools identified yet.", PAD, 146, CW, 46, t.fg, "#E7A92C", 3);
 
     let ly = 320;
-    eco.tool_stack.forEach((lane) => {
+    lanes.forEach((lane) => {
       const cardH = lane.tools.length >= 10 ? 276 : 206;
       drawCard(ctx, PAD, ly, CW, cardH, t, { topBar: lane.color || "#FF3707" });
       ctx.fillStyle = "#E7A92C";
