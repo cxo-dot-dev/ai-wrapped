@@ -582,7 +582,7 @@ export async function drawCollectiblePoster(canvas, d, { format = "4:5", themeKe
 
     const stripItems = [
       { k: "COMMITS", v: fmtInt(h.git_commits), s: `${h.repos_shipped} repos` },
-      { k: "DELEGATED", v: `${h.delegation_token_pct}%`, s: `${d.codex.subagent_unique_names || 159} crew` },
+      { k: "DELEGATED", v: `${h.delegation_token_pct}%`, s: `${d.codex.subagent_unique_names || 0} crew` },
       { k: "STACK", v: `${h.connected_tools}`, s: `+ ${h.skills_installed} skills` },
       { k: "SLOP CAUGHT", v: `${d.linguistics.slop_callouts}×`, s: `${d.linguistics.please_pct}% please` },
     ];
@@ -624,7 +624,7 @@ export async function drawCollectiblePoster(canvas, d, { format = "4:5", themeKe
 
     ctx.fillStyle = t.fg;
     ctx.font = '700 62px "Space Grotesk", -apple-system, sans-serif';
-    ctx.fillText(d.meta.user, rx, artY + 102);
+    ctx.fillText(privacy ? "Builder" : d.meta.user, rx, artY + 102);
 
     ctx.fillStyle = t.muted;
     ctx.font = 'italic 400 28px "Instrument Serif", Georgia, serif';
@@ -702,7 +702,7 @@ export async function drawCollectiblePoster(canvas, d, { format = "4:5", themeKe
   const idY = ruleY + (isTall ? 28 : 20);
   ctx.fillStyle = t.fg;
   ctx.font = `700 ${isTall ? 68 : 60}px "Space Grotesk", -apple-system, sans-serif`;
-  ctx.fillText(d.meta.user, pad, idY + (isTall ? 56 : 48));
+  ctx.fillText(privacy ? "Builder" : d.meta.user, pad, idY + (isTall ? 56 : 48));
 
   drawSwissBadge(ctx, "THE FLEET COMMANDER", W - pad, idY + (isTall ? 16 : 12), {
     bg: t.badgeBg,
@@ -809,7 +809,7 @@ export async function drawCollectiblePoster(canvas, d, { format = "4:5", themeKe
   ctx.fillText("TOP WORKSTREAMS", rx + 22, colsY + 34);
 
   const wsList = (d.workstreams || []).slice(0, 5);
-  const maxWs = Math.max(...wsList.map((w) => w.codex_tokens), 1);
+  const maxWs = Math.max(...wsList.map((w) => w.git_commits), 1);
   wsList.forEach((w, i) => {
     const ry = colsY + (isTall ? 72 : 64) + i * rowStep;
     ctx.fillStyle = t.cardMuted;
@@ -818,12 +818,12 @@ export async function drawCollectiblePoster(canvas, d, { format = "4:5", themeKe
 
     ctx.fillStyle = t.cardFg;
     ctx.font = '700 20px "Space Grotesk", -apple-system, sans-serif';
-    ctx.fillText(fitText(ctx, w.name, colW - 150), rx + 56, ry);
+    ctx.fillText(fitText(ctx, privacy ? `Repository ${i + 1}` : w.name, colW - 150), rx + 56, ry);
 
     ctx.fillStyle = t.cardMuted;
     ctx.textAlign = "right";
     ctx.font = '600 14px "JetBrains Mono", ui-monospace, monospace';
-    ctx.fillText(fmtTokens(w.codex_tokens), rx + colW - 22, ry);
+    ctx.fillText(`${fmtInt(w.git_commits)} commits`, rx + colW - 22, ry);
     ctx.textAlign = "left";
 
     const barW = colW - 78;
@@ -831,7 +831,7 @@ export async function drawCollectiblePoster(canvas, d, { format = "4:5", themeKe
     ctx.fillStyle = t.barTrack;
     ctx.fillRect(rx + 56, barY, barW, 7);
     ctx.fillStyle = i % 2 === 0 ? t.accent2 : t.accent;
-    ctx.fillRect(rx + 56, barY, Math.max(14, Math.round((w.codex_tokens / maxWs) * barW)), 7);
+    ctx.fillRect(rx + 56, barY, Math.max(14, Math.round((w.git_commits / maxWs) * barW)), 7);
   });
 
   // Bottom 4-Stat Receipt Ribbon
@@ -841,7 +841,7 @@ export async function drawCollectiblePoster(canvas, d, { format = "4:5", themeKe
 
   const stripItems = [
     { k: "COMMITS", v: fmtInt(h.git_commits), s: `${h.repos_shipped} repos` },
-    { k: "DELEGATED", v: `${h.delegation_token_pct}%`, s: `${d.codex.subagent_unique_names || 159} crew` },
+    { k: "DELEGATED", v: `${h.delegation_token_pct}%`, s: `${d.codex.subagent_unique_names || 0} crew` },
     { k: "STACK", v: `${h.connected_tools}+${h.skills_installed}`, s: "tools & skills" },
     { k: "SLOP CAUGHT", v: `${d.linguistics.slop_callouts}×`, s: `${d.linguistics.please_pct}% please` },
   ];
@@ -887,7 +887,7 @@ export async function drawCollectiblePoster(canvas, d, { format = "4:5", themeKe
       height: 28,
     });
     const sigItem = d.moments?.spicy?.[0];
-    const sigQ = privacy ? (d.archetype?.tagline || "Ship fast, audit swarms, roast slop on sight.") : (sigItem?.quote || d.archetype?.tagline || "Ship fast, audit swarms, roast slop on sight.");
+    const sigQ = privacy ? (sigItem?.public_quote || d.archetype?.public_tagline || "Ship fast, audit swarms, roast slop on sight.") : (sigItem?.quote || d.archetype?.tagline || "Ship fast, audit swarms, roast slop on sight.");
     const sigMeta = privacy ? `${d.meta?.year || 2026} AI WRAPPED` : `${fmtDateShort(sigItem?.date || "")} · ${(sigItem?.tool || "AI").toUpperCase()}  //  ${(sigItem?.tag || "VERBATIM RECEIPT").toUpperCase()}`;
     ctx.fillStyle = t.cardFg;
     ctx.font = '700 32px "Space Grotesk", -apple-system, sans-serif';
@@ -946,7 +946,7 @@ export async function renderSlideCardCanvas(
   const meta = SLIDE_META[slideId] || { num: "2026", tag: slideId.toUpperCase() };
 
   drawCxoBackground(ctx, W, H, t);
-  const ruleY = drawMasthead(ctx, W, pad, isWide ? 40 : 48, t, `${d.meta.user.toUpperCase()}`, `${meta.num} · ${meta.tag}`);
+  const ruleY = drawMasthead(ctx, W, pad, isWide ? 40 : 48, t, `${(privacy ? "Builder" : d.meta.user).toUpperCase()}`, `${meta.num} · ${meta.tag}`);
 
   const topStart = ruleY + (isWide ? 30 : isTall ? 44 : 32);
   const footerTop = H - 84;
@@ -1032,7 +1032,7 @@ export async function renderSlideCardCanvas(
 
   if (slideId === "cover" || slideId === "cta") {
     const isCta = slideId === "cta";
-    const headline = isCta ? "Your turn. *Drop the receipts.*" : `${d.meta.user}’s *AI Wrapped 2026*`;
+    const headline = isCta ? "Your turn. *Drop the receipts.*" : `${privacy ? "Builder" : d.meta.user}’s *AI Wrapped 2026*`;
     const pxC = make16BitSceneCanvas(resolvedThemeKey, isCta ? "parade" : null);
 
     if (isWide) {
@@ -1043,7 +1043,7 @@ export async function renderSlideCardCanvas(
       wrapText(
         ctx,
         isCta
-          ? "146.0B tokens, $55.7K in API value, 3,486 git commits, and 159 named subagents — built by Claire Vo."
+          ? `${fmtTokens(h.total_tokens)} tokens, ${fmtUsdCompact(h.api_market_value_usd)} in estimated API value, ${fmtInt(h.git_commits)} git commits, and ${d.codex.subagent_unique_names || 0} named subagents.`
           : "One year of building, delegating, roasting AI slop, and quietly breaking two frontier labs’ unit economics.",
         pad,
         ny + 28,
@@ -1078,7 +1078,7 @@ export async function renderSlideCardCanvas(
       const subEnd = wrapText(
         ctx,
         isCta
-          ? "318 active days, 159 named subagents, 68 custom skills, and 3,486 commits across 32 repos."
+          ? `${h.active_days} active days, ${d.codex.subagent_unique_names || 0} named subagents, ${h.skills_installed} installed skills, and ${fmtInt(h.git_commits)} commits across ${h.repos_shipped} repos.`
           : "Stitched together from real local Codex, Claude Code, Cursor, Antigravity, OpenClaw & git logs.",
         pad,
         subY,
@@ -1093,10 +1093,10 @@ export async function renderSlideCardCanvas(
       drawSwissCard(ctx, pad, ribY, contentW, ribH, { fill: t.card, border: t.border, shadow: t.shadow, shadowOff: 5 });
       ctx.fillStyle = t.accent;
       ctx.font = '700 17px "JetBrains Mono", ui-monospace, monospace';
-      ctx.fillText(isCta ? "318 ACTIVE DAYS  ·  159 SUBAGENTS  ·  68 SKILLS" : "LOCAL TELEMETRY  ·  JAN 1 – DEC 17, 2026", pad + 22, ribY + 36);
+      ctx.fillText(isCta ? `${h.active_days} ACTIVE DAYS  ·  ${d.codex.subagent_unique_names || 0} SUBAGENTS  ·  ${h.skills_installed} SKILLS` : `LOCAL TELEMETRY  ·  JAN 1 – ${fmtDateShort(d.rhythm.daily.at(-1)?.d).toUpperCase()}, ${d.meta.year}`, pad + 22, ribY + 36);
       ctx.fillStyle = t.cardMuted;
       ctx.textAlign = "right";
-      ctx.fillText(isCta ? "3,486 COMMITS" : "CODEX · CLAUDE · CURSOR · AG", pad + contentW - 22, ribY + 36);
+      ctx.fillText(isCta ? `${fmtInt(h.git_commits)} COMMITS` : `${h.connected_tools} DETECTED TOOLS`, pad + contentW - 22, ribY + 36);
       ctx.textAlign = "left";
 
       drawStatRow(
@@ -1113,7 +1113,7 @@ export async function renderSlideCardCanvas(
     }
   } else if (slideId === "compute") {
     const cxPct = Math.round((h.codex_tokens / Math.max(h.total_tokens, 1)) * 100);
-    const clPct = 100 - cxPct;
+    const clPct = h.total_tokens ? 100 - cxPct : 0;
     const vig = makeSpotVignetteCanvas("compute", resolvedThemeKey);
 
     if (isWide) {
@@ -1193,7 +1193,7 @@ export async function renderSlideCardCanvas(
   } else if (slideId === "cost") {
     const c = d.market_cost;
     const cxPct = Math.round((c.codex_usd / Math.max(c.total_usd, 1)) * 100);
-    const clPct = 100 - cxPct;
+    const clPct = c.total_usd ? 100 - cxPct : 0;
     const vig = makeSpotVignetteCanvas("coins", resolvedThemeKey);
 
     if (isWide) {
@@ -1316,7 +1316,7 @@ export async function renderSlideCardCanvas(
 
     ctx.fillStyle = t.cardMuted;
     ctx.font = '700 15px "JetBrains Mono", ui-monospace, monospace';
-    ctx.fillText("2026 DAILY AI ACTIVITY HEATMAP (JAN 1 → DEC 17)", pad + 24, hmY + 34);
+    ctx.fillText(`${d.meta.year} DAILY AI ACTIVITY HEATMAP (JAN 1 → ${fmtDateShort(r.daily.at(-1)?.d).toUpperCase()})`, pad + 24, hmY + 34);
 
     // Legend swatches on right (generous spacing before MORE!)
     const lvColors = t.isLight
@@ -1378,9 +1378,9 @@ export async function renderSlideCardCanvas(
       const leftW = 860;
       drawStatRow(
         [
-          { label: "Active Streak", val: `${h.longest_streak}d`, note: `${fmtDateShort(h.streak_start)} → ${fmtDateShort(h.streak_end)}` },
+          { label: "Longest Streak", val: `${h.longest_streak}d`, note: h.longest_streak ? `${fmtDateShort(h.streak_start)} → ${fmtDateShort(h.streak_end)}` : "No activity recorded" },
           { label: "Year Active", val: `${h.active_days_pct}%`, note: `${r.weekend_active_days} weekend days` },
-          { label: "Peak Hour", val: fmtHour(r.peak_hour), note: `${r.codex_late_night_threads} late-night runs` },
+          { label: "Peak Hour", val: fmtHour(r.peak_hour), note: `${r.codex_late_night_threads} late-night ${r.codex_late_night_threads === 1 ? "run" : "runs"}` },
         ],
         pad,
         midY,
@@ -1444,9 +1444,9 @@ export async function renderSlideCardCanvas(
 
       drawStatRow(
         [
-          { label: "Active Streak", val: `${h.longest_streak} days`, note: `${fmtDateShort(h.streak_start)} → ${fmtDateShort(h.streak_end)}` },
+          { label: "Longest Streak", val: `${h.longest_streak} days`, note: h.longest_streak ? `${fmtDateShort(h.streak_start)} → ${fmtDateShort(h.streak_end)}` : "No activity recorded" },
           { label: "Year Active", val: `${h.active_days_pct}%`, note: `${h.active_days}/${d.meta.days_elapsed} days` },
-          { label: "Weekends", val: `${r.weekend_active_days}d`, note: `${r.codex_late_night_threads} midnight runs` },
+          { label: "Weekends", val: `${r.weekend_active_days}d`, note: `${r.codex_late_night_threads} midnight ${r.codex_late_night_threads === 1 ? "run" : "runs"}` },
         ],
         pad,
         statY,
@@ -1456,7 +1456,19 @@ export async function renderSlideCardCanvas(
     }
   } else if (slideId === "wildest") {
     const w = d.wildest_day;
-    const vig = makeSpotVignetteCanvas("wildest", resolvedThemeKey);
+    const vig = make16BitSceneCanvas(resolvedThemeKey);
+    const [year, month, date] = w.date.split("-").map(Number);
+    const stamp = new Date(year, month - 1, date);
+    const day = d.rhythm.daily.find((item) => item.d === w.date) || {};
+    const score = w.activity_score ?? day.s ?? 0;
+    if (score === 0) {
+      drawEditorialHeadline(ctx, "No activity recorded yet", pad, topStart + 52, contentW, 58, t.fg, t.accentOnBg, 2);
+      drawFooterBar(ctx, W, H, pad, t, logo);
+      return;
+    }
+    const commits = w.git_commits ?? day.gt ?? 0;
+    const claudePrompts = w.claude_prompts ?? day.cl ?? 0;
+    const wildestHeadline = score === 0 ? "No activity recorded yet" : `${fmtDateShort(w.date)}: ${fmtInt(score)} activity points — your peak day.`;
 
     // Iconic red-top calendar stamp
     const drawCalendarStamp = (sx, sy, sz) => {
@@ -1466,13 +1478,13 @@ export async function renderSlideCardCanvas(
       ctx.fillStyle = "#FAFAF8";
       ctx.textAlign = "center";
       ctx.font = `700 ${Math.round(sz * 0.14)}px "JetBrains Mono", ui-monospace, monospace`;
-      ctx.fillText("THU · DEC", sx + sz / 2, sy + Math.round(sz * 0.21));
+      ctx.fillText(`${stamp.toLocaleDateString("en-US", {weekday: "short"}).toUpperCase()} · ${stamp.toLocaleDateString("en-US", {month: "short"}).toUpperCase()}`, sx + sz / 2, sy + Math.round(sz * 0.21));
       ctx.fillStyle = "#1B1B18";
       ctx.font = `700 ${Math.round(sz * 0.44)}px "Space Grotesk", -apple-system, sans-serif`;
-      ctx.fillText("04", sx + sz / 2, sy + Math.round(sz * 0.73));
+      ctx.fillText(score === 0 ? "—" : String(date).padStart(2, "0"), sx + sz / 2, sy + Math.round(sz * 0.73));
       ctx.fillStyle = "#1A22D6";
       ctx.font = `700 ${Math.round(sz * 0.12)}px "JetBrains Mono", ui-monospace, monospace`;
-      ctx.fillText("2026", sx + sz / 2, sy + Math.round(sz * 0.9));
+      ctx.fillText(String(year), sx + sz / 2, sy + Math.round(sz * 0.9));
       ctx.textAlign = "left";
     };
 
@@ -1480,7 +1492,7 @@ export async function renderSlideCardCanvas(
       drawCalendarStamp(pad, topStart + 4, 134);
       drawEditorialHeadline(
         ctx,
-        "810M tokens in one Thursday: disk panic to *Lambo racing game.*",
+        wildestHeadline,
         pad + 158,
         topStart + 52,
         740,
@@ -1506,7 +1518,7 @@ export async function renderSlideCardCanvas(
 
         ctx.fillStyle = t.cardFg;
         ctx.font = '700 20px "Space Grotesk", -apple-system, sans-serif';
-        ctx.fillText(fitText(ctx, b.title, leftW - 245), pad + 224, by + 34);
+        ctx.fillText(fitText(ctx, privacy && b.tool === "Codex" ? "Private session" : b.title, leftW - 245), pad + 224, by + 34);
         ctx.fillStyle = t.cardMuted;
         ctx.font = '500 15px "Space Grotesk", -apple-system, sans-serif';
         ctx.fillText(fitText(ctx, b.detail, leftW - 245), pad + 224, by + 60);
@@ -1521,9 +1533,9 @@ export async function renderSlideCardCanvas(
       const cY = topStart + vh + 26;
       const cH = Math.floor((footerTop - cY - 18 - 20) / 3);
       [
-        { k: "CODEX SWARM", v: `${w.codex_subagents} subagents`, col: "#FF3707" },
-        { k: "CLAUDE SPRINT", v: `${fmtInt(w.claude_msgs)} msgs · ${fmtInt(w.claude_tools)} tools`, col: "#1A22D6" },
-        { k: "ANTIGRAVITY", v: `${w.antigravity_runs} parallel runs`, col: t.cardFg },
+        { k: "CODEX SWARM", v: `${w.codex_main} threads · ${w.codex_subagents} agents`, col: "#FF3707" },
+        { k: "CLAUDE SPRINT", v: `${fmtInt(claudePrompts)} prompts · ${fmtInt(w.claude_tools)} tools`, col: "#1A22D6" },
+        { k: "GIT SHIPPING", v: `${fmtInt(commits)} commits`, col: t.cardFg },
       ].forEach((s, i) => {
         const sy = cY + i * (cH + 10);
         drawSwissCard(ctx, rx, sy, rw, cH, { fill: t.card, border: t.border, shadow: t.shadow, shadowOff: 5 });
@@ -1538,7 +1550,7 @@ export async function renderSlideCardCanvas(
       drawCalendarStamp(pad, topStart + 4, 146);
       drawEditorialHeadline(
         ctx,
-        "810M tokens: 5:43 AM ship, 3:42 PM disk panic, 4:23 PM *Lambo game.*",
+        wildestHeadline,
         pad + 174,
         topStart + 48,
         contentW - 174,
@@ -1552,9 +1564,9 @@ export async function renderSlideCardCanvas(
       const stY = topStart + 178;
       drawStatRow(
         [
-          { label: "Codex Swarm", val: `${w.codex_subagents}`, note: "subagents + 103 reviews" },
-          { label: "Claude Sprint", val: `${fmtInt(w.claude_msgs)}`, note: `${fmtInt(w.claude_tools)} tool calls` },
-          { label: "Antigravity", val: `${w.antigravity_runs}`, note: "parallel runs" },
+          { label: "Codex Threads", val: `${w.codex_main}`, note: `${w.codex_subagents} agents · ${w.codex_guardian} reviews` },
+          { label: "Claude Prompts", val: `${fmtInt(claudePrompts)}`, note: `${fmtInt(w.claude_tools)} tool calls` },
+          { label: "Git Shipping", val: `${fmtInt(commits)}`, note: "commits" },
         ],
         pad,
         stY,
@@ -1583,7 +1595,7 @@ export async function renderSlideCardCanvas(
 
         ctx.fillStyle = t.cardFg;
         ctx.font = `700 ${isTall ? 22 : 18.5}px "Space Grotesk", -apple-system, sans-serif`;
-        ctx.fillText(fitText(ctx, b.title, contentW - 220), pad + 204, by + Math.round(beatH * 0.45));
+        ctx.fillText(fitText(ctx, privacy && b.tool === "Codex" ? "Private session" : b.title, contentW - 220), pad + 204, by + Math.round(beatH * 0.45));
         if (beatH >= 68) {
           ctx.fillStyle = t.cardMuted;
           ctx.font = '500 15px "Space Grotesk", -apple-system, sans-serif';
@@ -1677,11 +1689,11 @@ export async function renderSlideCardCanvas(
 
     const eraY = chartY + chartH + (isWide ? 24 : 30);
     drawStatRow(
-      [
-        { label: "Q1 · Jan–Mar", val: "Claude+Cursor", note: "2,051 CLI prompts + Composer" },
-        { label: "Q2–Q3 · Apr–Sep", val: "Codex 10×", note: "+ OpenClaw summer launch" },
-        { label: "Q4 · Oct–Dec", val: "Agent Fleet", note: "548 Claude · 103 AG in Dec" },
-      ],
+      [["Q1 · Jan–Mar", 0, 3], ["Q2–Q3 · Apr–Sep", 3, 9], ["Q4 · Oct–Dec", 9, 12]].map(([label, start, end]) => {
+        const months = d.eras.slice(start, end);
+        const total = (key) => months.reduce((sum, month) => sum + (month[key] || 0), 0);
+        return { label, val: `${fmtInt(total("codex_main"))} Codex`, note: `${fmtInt(total("claude_cli"))} Claude prompts` };
+      }),
       pad,
       eraY,
       contentW,
@@ -1690,7 +1702,7 @@ export async function renderSlideCardCanvas(
   } else if (slideId === "models") {
     const ny = drawEditorialHeadline(
       ctx,
-      "A photo finish at the top: *Opus 5.5* vs. *GPT-6.3 Astra.*",
+      `Your most-used model: *${d.unified_models?.[0]?.model || "No recorded model"}.*`,
       pad,
       topStart + (isWide ? 46 : 52),
       contentW,
@@ -1739,7 +1751,7 @@ export async function renderSlideCardCanvas(
       ctx.fillText(`${pct}%`, pad, topStart + 292);
       ctx.fillStyle = t.muted;
       ctx.font = '500 22px "Space Grotesk", -apple-system, sans-serif';
-      wrapText(ctx, "Ran on High, XHigh, Persistent, or Ultra. Less than 0.5% ran on Low.", pad, topStart + 344, leftW, 32, 3);
+      wrapText(ctx, "Share of recorded tokens on High, XHigh, Persistent, or Ultra.", pad, topStart + 344, leftW, 32, 3);
 
       drawBarScoreboard(
         list.map((x) => ({
@@ -1757,7 +1769,7 @@ export async function renderSlideCardCanvas(
       const ny = drawEditorialHeadline(ctx, `*${pct}%* ran on High, XHigh, Persistent, or Ultra.`, pad, topStart + 52, contentW, isTall ? 64 : 54, t.fg, t.accentOnBg, 2);
       ctx.fillStyle = t.muted;
       ctx.font = '500 23px "Space Grotesk", -apple-system, sans-serif';
-      const subEnd = wrapText(ctx, "Less than 0.5% ran on Low. You made models write a PhD dissertation for every button.", pad, ny + 26, contentW, 32, 2);
+      const subEnd = wrapText(ctx, `${((100 * list.filter((x) => x.effort === "low").reduce((sum, x) => sum + x.tokens, 0)) / totalTok).toFixed(1)}% of recorded tokens ran on Low.`, pad, ny + 26, contentW, 32, 2);
       drawBarScoreboard(
         list.map((x) => ({
           title: labels[x.effort] || x.effort,
@@ -1882,13 +1894,13 @@ export async function renderSlideCardCanvas(
     const cx = d.codex;
     const topRuns = cx.subagent_cast || [];
     const topSpend = cx.subagent_top_spenders || [];
-    const emp = topRuns[0] || { name: "Herschel", count: 12, tokens: 980e6 };
-    const brain = topSpend[0] || { name: "Aristotle", count: 10, tokens: 1.64e9 };
-    const runner = topRuns[1] || { name: "Huygens", count: 11, tokens: 1.56e9 };
+    const emp = topRuns[0] || { name: "No recorded agent", count: 0, tokens: 0 };
+    const brain = topSpend[0] || { name: "No recorded agent", count: 0, tokens: 0 };
+    const runner = topRuns[1] || { name: "No second agent", count: 0, tokens: 0 };
 
     const ny = drawEditorialHeadline(
       ctx,
-      `*${brain.name}* burned ${fmtTokens(brain.tokens)} tokens overthinking things. Classic ${brain.name}.`,
+      `*${brain.name}* used ${fmtTokens(brain.tokens)} tokens.`,
       pad,
       topStart + (isWide ? 44 : 50),
       contentW,
@@ -1938,7 +1950,7 @@ export async function renderSlideCardCanvas(
     const gridLabelY = podY + podH + (isWide ? 32 : 38);
     ctx.fillStyle = t.muted;
     ctx.font = '700 15px "JetBrains Mono", ui-monospace, monospace';
-    ctx.fillText(`TOP CREW ROSTER (OUT OF ${cx.subagent_unique_names || 159} UNIQUE NAMED AGENTS)`, pad, gridLabelY);
+    ctx.fillText(`TOP CREW ROSTER (OUT OF ${cx.subagent_unique_names || 0} UNIQUE NAMED AGENTS)`, pad, gridLabelY);
 
     const gridY = gridLabelY + 18;
     const cols = isWide ? 4 : 3;
@@ -1990,8 +2002,8 @@ export async function renderSlideCardCanvas(
     }[slideId];
 
     const list = d.moments[cfg.kind] || [];
-    const hero = list[0];
-    const hText = privacy && hero.public_quote ? hero.public_quote : hero.quote;
+    const hero = list[0] || { quote: "No matching prompts captured in local logs", public_quote: "No matching prompts captured in local logs", tag: "No receipts", date: "", tool: "Local logs" };
+    const hText = privacy ? (hero.public_quote || "Private prompt") : hero.quote;
     const rest = list.slice(1, 5);
     const vig = makeSpotVignetteCanvas(cfg.vigKind, resolvedThemeKey);
 
@@ -2050,7 +2062,7 @@ export async function renderSlideCardCanvas(
         const qx = rx + col * (cw + 16);
         const qy = hY + row * (ch + 16);
         drawSwissCard(ctx, qx, qy, cw, ch, { fill: t.card, border: t.border, shadow: t.shadow, shadowOff: 5 });
-        const qt = privacy && q.public_quote ? q.public_quote : q.quote;
+        const qt = privacy ? (q.public_quote || "Private prompt") : q.quote;
         ctx.fillStyle = t.cardFg;
         ctx.font = '600 20px "Space Grotesk", -apple-system, sans-serif';
         wrapText(ctx, `“${qt}”`, qx + 20, qy + 42, cw - 40, 28, 5);
@@ -2119,7 +2131,7 @@ export async function renderSlideCardCanvas(
         const qx = pad + col * (cw + 20);
         const qy = gridY + row * (ch + 18);
         drawSwissCard(ctx, qx, qy, cw, ch, { fill: t.card, border: t.border, shadow: t.shadow, shadowOff: 6 });
-        const qt = privacy && q.public_quote ? q.public_quote : q.quote;
+        const qt = privacy ? (q.public_quote || "Private prompt") : q.quote;
         ctx.fillStyle = t.cardFg;
         ctx.font = `600 ${isTall ? 24 : 19.5}px "Space Grotesk", -apple-system, sans-serif`;
         wrapText(ctx, `“${qt}”`, qx + 20, qy + 38, cw - 40, isTall ? 32 : 26, 4);
@@ -2243,7 +2255,7 @@ export async function renderSlideCardCanvas(
 
     const ny = drawEditorialHeadline(
       ctx,
-      "Skills for newsletters, Pixar films, and *teaching your kids to read.*",
+      `${eco.skills_total} installed skills in your *AI workflow.*`,
       pad,
       topStart + (isWide ? 44 : 50),
       contentW - 280,
@@ -2325,7 +2337,7 @@ export async function renderSlideCardCanvas(
 
       drawBarScoreboard(
         topRepos.map((r) => ({
-          title: privacy && r.repo.includes("client") ? "cxo-client-workspace" : r.repo,
+          title: privacy ? `Repository ${g.top_repos.indexOf(r) + 1}` : r.repo,
           val: `${fmtInt(r.commits)}`,
           pct: Math.round((r.commits / maxR) * 100),
           color: "#FF3707",
@@ -2354,7 +2366,7 @@ export async function renderSlideCardCanvas(
       ctx.fillText("TOP SHIPPED REPOSITORIES", pad, startY + 14);
       drawBarScoreboard(
         topRepos.slice(0, 5).map((r) => ({
-          title: privacy && r.repo.includes("client") ? "cxo-client-workspace" : r.repo,
+          title: privacy ? `Repository ${g.top_repos.indexOf(r) + 1}` : r.repo,
           val: `${fmtInt(r.commits)} commits`,
           pct: Math.round((r.commits / maxR) * 100),
           color: "#FF3707",
@@ -2392,7 +2404,7 @@ export async function renderSlideCardCanvas(
   } else if (slideId === "workstreams") {
     const ny = drawEditorialHeadline(
       ctx,
-      "1.90B tokens fighting fraud. 1.71B sorting a backlog. *Balance.*",
+      "Your most-shipped repositories and deepest *Codex sessions.*",
       pad,
       topStart + (isWide ? 44 : 50),
       contentW,
@@ -2403,16 +2415,10 @@ export async function renderSlideCardCanvas(
     );
     const startY = ny + 26;
     const ws = d.workstreams.slice(0, 5);
-    const maxW = Math.max(...ws.map((w) => w.codex_tokens), 1);
+    const maxW = Math.max(...ws.map((w) => w.git_commits), 1);
     const marathons = d.codex.marathons.slice(0, 5);
     const maxM = Math.max(...marathons.map((m) => m.tokens), 1);
-    const privMap = [
-      "ChatPRD · Automated Trust & Ops Marathon",
-      "Backlog Triage & Classification Sprint",
-      "CXO.dev · AI Platform Architecture",
-      "ChatPRD · Support Tooling Migration",
-      "CXO.dev · Core Repo Refactor & CLI",
-    ];
+
 
     if (isWide) {
       const colW = (contentW - 28) / 2;
@@ -2422,9 +2428,9 @@ export async function renderSlideCardCanvas(
       ctx.fillText("HEAVIEST SINGLE THREADS", pad + colW + 28, startY + 12);
       drawBarScoreboard(
         ws.map((w) => ({
-          title: w.name,
-          val: `${fmtTokens(w.codex_tokens)}`,
-          pct: Math.round((w.codex_tokens / maxW) * 100),
+          title: privacy ? `Repository ${d.git.top_repos.findIndex((repo) => repo.repo === w.name) + 1}` : w.name,
+          val: `${fmtInt(w.git_commits)} commits`,
+          pct: Math.round((w.git_commits / maxW) * 100),
           color: "#E7A92C",
         })),
         pad,
@@ -2434,7 +2440,7 @@ export async function renderSlideCardCanvas(
       );
       drawBarScoreboard(
         marathons.map((m, i) => ({
-          title: privacy ? privMap[i] || m.workstream : m.title,
+          title: privacy ? `Private session ${i + 1}` : m.title,
           val: fmtTokens(m.tokens),
           pct: Math.round((m.tokens / maxM) * 100),
           color: "#FF3707",
@@ -2451,9 +2457,9 @@ export async function renderSlideCardCanvas(
       ctx.fillText("TOP WORKSTREAMS", pad, startY + 12);
       drawBarScoreboard(
         ws.map((w) => ({
-          title: w.name,
-          val: `${fmtTokens(w.codex_tokens)} · ${fmtInt(w.git_commits)} commits`,
-          pct: Math.round((w.codex_tokens / maxW) * 100),
+          title: privacy ? `Repository ${d.git.top_repos.findIndex((repo) => repo.repo === w.name) + 1}` : w.name,
+          val: `${fmtInt(w.git_commits)} commits`,
+          pct: Math.round((w.git_commits / maxW) * 100),
           color: "#E7A92C",
         })),
         pad,
@@ -2468,7 +2474,7 @@ export async function renderSlideCardCanvas(
       ctx.fillText("HEAVIEST MARATHON THREADS", pad, y2);
       drawBarScoreboard(
         marathons.slice(0, isTall ? 5 : 4).map((m, i) => ({
-          title: privacy ? privMap[i] || m.workstream : m.title,
+          title: privacy ? `Private session ${i + 1}` : m.title,
           val: `${fmtTokens(m.tokens)}`,
           pct: Math.round((m.tokens / maxM) * 100),
           color: "#FF3707",
@@ -2567,7 +2573,7 @@ export async function renderSlideCardCanvas(
     );
     drawChipPanel(
       "SIGNATURE VOCABULARY & COMMANDS",
-      [...d.claude.slash_commands.slice(0, 4).map((c) => `${c.cmd} ×${c.count}`), ...l.top_topics.slice(0, 6).map((x) => x.word)],
+      privacy ? ["Hidden in Privacy Mode"] : [...d.claude.slash_commands.slice(0, 4).map((c) => `${c.cmd} ×${c.count}`), ...l.top_topics.slice(0, 6).map((x) => x.word)],
       pad + colW + 22,
       chipY,
       colW,

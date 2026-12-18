@@ -126,7 +126,7 @@ const SLIDE_LABEL = {
   "moments-happy": "PURE JOY",
   "moments-funny": "SIDE QUESTS",
   os: "AI STUDIO STACK",
-  skills: "68 CUSTOM SKILLS",
+  skills: "INSTALLED SKILLS",
   receipts: "GIT RECEIPTS",
   poster: "ARCHETYPE NO. 01",
   cta: "YOUR TURN",
@@ -434,7 +434,7 @@ export async function renderTallSlide(canvas, slideId, d, { themeKey = "auto", p
   if (document.fonts && document.fonts.ready) await document.fonts.ready;
   const sceneOpts = {
     tokensLabel: fmtTokens(h.total_tokens).toUpperCase(),
-    roiLabel: `${d.market_cost?.roi_multiplier || 1}X ROI`,
+    roiLabel: `${d.market_cost?.roi_multiplier ?? 0}X ROI`,
   };
   const [logo, logos] = await Promise.all([
     loadLogo(t.logoVariant),
@@ -486,7 +486,7 @@ export async function renderTallSlide(canvas, slideId, d, { themeKey = "auto", p
     // BOTTOM RECEIPTS (886..1496)
     drawStatStack(ctx, [
       { label: "Tokens Processed", val: fmtTokens(h.total_tokens), note: `${fmtTokens(h.codex_tokens)} Codex + ${fmtTokens(h.claude_tokens)} Claude Code` },
-      { label: "Market API Value", val: fmtUsd(h.api_market_value_usd), note: `${d.market_cost?.roi_multiplier || 1}× subscription arbitrage ROI` },
+      { label: "Market API Value", val: fmtUsd(h.api_market_value_usd), note: `${d.market_cost?.roi_multiplier ?? 0}× subscription arbitrage ROI` },
       { label: `Days Active in ${d.meta?.year || 2026}`, val: `${h.active_days} / ${d.meta?.days_elapsed || 365}`, note: `Unbroken ${h.longest_streak}-day active streak` },
       { label: "Real Shipping Receipts", val: `${fmtInt(h.git_commits)} commits`, note: `Across ${h.repos_shipped} repos · ${h.connected_tools} tools wired` },
     ], PAD, 886, CW, 138, 16, t);
@@ -535,10 +535,10 @@ export async function renderTallSlide(canvas, slideId, d, { themeKey = "auto", p
     ctx.fillStyle = "#FF3707";
     ctx.fillRect(PAD + 22, 514, Math.round(((CW - 44) * cxPct) / 100), 14);
     ctx.fillStyle = "#E7A92C";
-    ctx.fillRect(PAD + 22 + Math.round(((CW - 44) * cxPct) / 100), 514, (CW - 44) - Math.round(((CW - 44) * cxPct) / 100), 14);
+    ctx.fillRect(PAD + 22 + Math.round(((CW - 44) * cxPct) / 100), 514, c.total_usd ? (CW - 44) - Math.round(((CW - 44) * cxPct) / 100) : 0, 14);
     ctx.fillStyle = "rgba(250,250,248,0.8)";
     ctx.font = '600 13px "JetBrains Mono", monospace';
-    ctx.fillText(`CODEX ${fmtUsd(c.codex_usd)} (${cxPct}%)  ·  CLAUDE ${fmtUsd(c.claude_usd)} (${100 - cxPct}%)`, PAD + 22, 558);
+    ctx.fillText(`CODEX ${fmtUsd(c.codex_usd)} (${cxPct}%)  ·  CLAUDE ${fmtUsd(c.claude_usd)} (${c.total_usd ? 100 - cxPct : 0}%)`, PAD + 22, 558);
 
     // 16-bit Coin Vault Vignette
     drawPixelBox(ctx, makeVignette("coins", "gold", sceneOpts), PAD, 620, CW, 298, t, true, 0.72);
@@ -557,13 +557,13 @@ export async function renderTallSlide(canvas, slideId, d, { themeKey = "auto", p
     drawCard(ctx, PAD, 336, CW, 180, t, { topBar: "#FF3707" });
     ctx.fillStyle = t.cardMuted;
     ctx.font = '700 13px "JetBrains Mono", monospace';
-    ctx.fillText("UNBROKEN ACTIVE STREAK", PAD + 20, 374);
+    ctx.fillText("LONGEST ACTIVE STREAK", PAD + 20, 374);
     ctx.fillStyle = "#FF3707";
     ctx.font = '700 84px "Space Grotesk", sans-serif';
     ctx.fillText(`${h.longest_streak} days`, PAD + 20, 460);
     ctx.fillStyle = t.cardMuted;
     ctx.font = '600 15px "JetBrains Mono", monospace';
-    ctx.fillText(`${fmtDateShort(h.streak_start)} → ${fmtDateShort(h.streak_end)}  ·  ${h.active_days_pct}% OF 2026`, PAD + 20, 496);
+    ctx.fillText(h.longest_streak ? `${fmtDateShort(h.streak_start)} → ${fmtDateShort(h.streak_end)}  ·  ${h.active_days_pct}% OF 2026` : "No activity recorded", PAD + 20, 496);
 
     // 52-week heatmap card (26 weeks x 2 rows so squares are BIG & legible in 600px width!)
     drawCard(ctx, PAD, 544, CW, 340, t, { topBar: "#E7A92C" });
@@ -617,6 +617,12 @@ export async function renderTallSlide(canvas, slideId, d, { themeKey = "auto", p
 
   } else if (slideId === "wildest") {
     const w = d.wildest_day || {};
+    const day = d.rhythm?.daily?.find((item) => item.d === w.date) || {};
+    const score = w.activity_score ?? day.s ?? 0;
+    if (score === 0) {
+      drawHeadline(ctx, "No activity recorded yet", PAD, 146, CW, 46, t.fg, italicCol, 3);
+      drawFooter(ctx, t, logo); return;
+    }
     const dt = w.date && /^\d{4}-\d{2}-\d{2}/.test(w.date) ? new Date(...w.date.slice(0, 10).split("-").map((v, i) => (i === 1 ? Number(v) - 1 : Number(v)))) : new Date(2026, 11, 1);
     const dows = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
     const mons = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
@@ -636,17 +642,15 @@ export async function renderTallSlide(canvas, slideId, d, { themeKey = "auto", p
     ctx.fillText(String(dt.getFullYear()), PAD + 62, 226);
     ctx.textAlign = "left";
 
-    const wHead = privacy
-      ? `${fmtTokens(w.tokens_total)} tokens, ${fmtInt(w.codex_subagents)} subagents, and *maximum velocity.*`
-      : (w.headline || `${fmtTokens(w.tokens_total)} tokens in *24 hours.*`);
+    const wHead = `${fmtInt(score)} *activity points.*`;
     drawHeadline(ctx, wHead, PAD + 144, 146, CW - 144, 34, t.fg, "#1B1B18", 5);
 
     // 3 compact swarm chips
     const sw3 = (CW - 20) / 3;
     [
-      { k: "SUBAGENTS", v: `${w.codex_subagents}`, c: "#FF3707" },
-      { k: "CLAUDE MSGS", v: `${fmtInt(w.claude_msgs)}`, c: "#1A22D6" },
-      { k: "ANTIGRAVITY", v: `${w.antigravity_runs} runs`, c: "#1B1B18" },
+      { k: "CODEX THREADS", v: fmtInt(w.codex_main ?? day.cx), c: "#FF3707" },
+      { k: "CLAUDE PROMPTS", v: fmtInt(w.claude_prompts ?? day.cl), c: "#1A22D6" },
+      { k: "GIT COMMITS", v: fmtInt(w.git_commits ?? day.gt), c: "#1B1B18" },
     ].forEach((it, i) => {
       const bx = PAD + i * (sw3 + 10);
       drawCard(ctx, bx, 326, sw3, 98, t, { topBar: it.c });
@@ -670,10 +674,10 @@ export async function renderTallSlide(canvas, slideId, d, { themeKey = "auto", p
       ctx.fillText(`${b.time}  ·  ${b.tool.toUpperCase()}`, PAD + 18, ty + 30);
       ctx.fillStyle = "#1B1B18";
       ctx.font = '700 19px "Space Grotesk", sans-serif';
-      wrapText(ctx, b.title, PAD + 18, ty + 60, CW - 36, 24, 2);
+      wrapText(ctx, privacy ? "Private session" : b.title, PAD + 18, ty + 60, CW - 36, 24, 2);
       ctx.fillStyle = t.cardMuted;
       ctx.font = '500 14px "Space Grotesk", sans-serif';
-      ctx.fillText(fitText(ctx, b.detail, CW - 36), PAD + 18, ty + 112);
+      ctx.fillText(fitText(ctx, privacy ? "Recorded activity" : b.detail, CW - 36), PAD + 18, ty + 112);
       ty += 142;
     });
 
@@ -726,9 +730,9 @@ export async function renderTallSlide(canvas, slideId, d, { themeKey = "auto", p
 
     // Bottom 3 Era Cards
     drawStatStack(ctx, [
-      { label: "Q1 · Jan – Mar", val: "Claude + Cursor", note: "2,051 Claude CLI prompts alongside heavy Cursor Composer shipping" },
-      { label: "Q2–Q3 · Apr – Sep", val: "Codex 10× Ascent", note: "Codex grows 10× while OpenClaw spins up in July" },
-      { label: "Q4 · Oct – Dec", val: "Parallel Fleet", note: "229 Codex/mo + 548 Claude sessions in Nov + 103 Antigravity in Dec" },
+      { label: "Q1 · Jan – Mar", val: "Early activity", note: `${fmtInt(d.eras.slice(0,3).reduce((sum,m) => sum + (m.codex_main || 0),0))} Codex threads` },
+      { label: "Q2–Q3 · Apr – Sep", val: "Midyear activity", note: `${fmtInt(d.eras.slice(3,9).reduce((sum,m) => sum + (m.codex_main || 0),0))} Codex threads` },
+      { label: "Q4 · Oct – Dec", val: "Late-year activity", note: `${fmtInt(d.eras.slice(9,12).reduce((sum,m) => sum + (m.codex_main || 0),0))} Codex threads` },
     ], PAD, 1010, CW, 152, 18, t);
 
   } else if (slideId === "models") {
@@ -779,7 +783,7 @@ export async function renderTallSlide(canvas, slideId, d, { themeKey = "auto", p
     ctx.fillText(`${pct}%`, PAD + 22, 462);
     ctx.fillStyle = "#FAFAF8";
     ctx.font = '600 17px "Space Grotesk", sans-serif';
-    ctx.fillText("Ran on High, XHigh, Persistent, or Ultra (<0.5% Low)", PAD + 22, 514);
+    ctx.fillText("Ran on High, XHigh, Persistent, or Ultra by recorded token share", PAD + 22, 514);
 
     const pal = { ultra: "#FF3707", persistent: "#F744BD", xhigh: "#E7A92C", high: "#ABCFD2", medium: "#CFD0A2", low: "#6B7280" };
     const lbl = { ultra: "Ultra (Max Autonomy)", persistent: "Persistent (Long-Horizon)", xhigh: "XHigh (Deep Reasoning)", high: "High", medium: "Medium", low: "Low (Fast)" };
@@ -883,7 +887,7 @@ export async function renderTallSlide(canvas, slideId, d, { themeKey = "auto", p
     ctx.font = '700 13px "JetBrains Mono", monospace';
     ctx.fillText("TOP WORKSTREAMS", PAD, 294);
     const ws = d.workstreams.slice(0, 5);
-    const maxW = Math.max(...ws.map((x) => x.codex_tokens), 1);
+    const maxW = Math.max(...ws.map((x) => x.git_commits), 1);
     let wy = 312;
     ws.forEach((w, i) => {
       drawCard(ctx, PAD, wy, CW, 92, t, { fill: "#1B1B18" });
@@ -892,16 +896,16 @@ export async function renderTallSlide(canvas, slideId, d, { themeKey = "auto", p
       ctx.fillText(`0${i + 1}`, PAD + 16, wy + 38);
       ctx.fillStyle = "#FAFAF8";
       ctx.font = '700 22px "Space Grotesk", sans-serif';
-      ctx.fillText(fitText(ctx, w.name, 290), PAD + 52, wy + 38);
+      ctx.fillText(fitText(ctx, privacy ? `Repository ${i + 1}` : w.name, 290), PAD + 52, wy + 38);
       ctx.textAlign = "right";
       ctx.fillStyle = t.cardMuted;
       ctx.font = '600 13px "JetBrains Mono", monospace';
-      ctx.fillText(`${fmtTokens(w.codex_tokens)} · ${fmtInt(w.git_commits)}c`, W - PAD - 16, wy + 38);
+      ctx.fillText(`${fmtInt(w.git_commits)} commits`, W - PAD - 16, wy + 38);
       ctx.textAlign = "left";
       ctx.fillStyle = "rgba(250,250,248,0.14)";
       ctx.fillRect(PAD + 16, wy + 58, CW - 32, 10);
       ctx.fillStyle = i % 2 === 0 ? "#E7A92C" : "#FF3707";
-      ctx.fillRect(PAD + 16, wy + 58, Math.max(20, Math.round(((CW - 32) * w.codex_tokens) / maxW)), 10);
+      ctx.fillRect(PAD + 16, wy + 58, Math.max(20, Math.round(((CW - 32) * w.git_commits) / maxW)), 10);
       wy += 108;
     });
 
@@ -951,7 +955,7 @@ export async function renderTallSlide(canvas, slideId, d, { themeKey = "auto", p
     ctx.fillText("SIGNATURE ACTION VERBS & SLASH COMMANDS", PAD + 18, 1212);
     const chips = [
       ...l.top_verbs.slice(0, 6).map((v) => `${v.verb} · ${v.count}`),
-      ...d.claude.slash_commands.slice(0, 6).map((c) => `${c.cmd} ×${c.count}`),
+      ...(privacy ? [] : d.claude.slash_commands).slice(0, 6).map((c) => `${c.cmd} ×${c.count}`),
     ];
     let cx = PAD + 18, cy = 1236;
     chips.forEach((txt) => {
@@ -982,7 +986,7 @@ export async function renderTallSlide(canvas, slideId, d, { themeKey = "auto", p
     drawHeadline(ctx, cfg.head, PAD, 146, CW, 46, t.fg, italicCol, 3);
 
     // CENTER BAND HERO QUOTE (right in X preview window!)
-    const hero = list[0];
+    const hero = list[0] || { quote: "No matching prompts recorded", date: "", tool: "Local logs", tag: "No receipts" };
     drawCard(ctx, PAD, 316, CW, 300, t, {
       fill: kind === "funny" ? "#1B1B18" : "#141412",
       border: "#FF3707",
@@ -992,7 +996,7 @@ export async function renderTallSlide(canvas, slideId, d, { themeKey = "auto", p
     drawPill(ctx, `${cfg.badge} · ${hero.tag.toUpperCase()}`, PAD + 22, 340, { bg: "#FF3707", fg: "#FAFAF8" });
     ctx.fillStyle = "#FAFAF8";
     ctx.font = '700 32px "Space Grotesk", sans-serif';
-    wrapText(ctx, `“${hero.quote}”`, PAD + 22, 412, CW - 44, 42, 4);
+    wrapText(ctx, `“${privacy ? (hero.public_quote || "Private prompt") : hero.quote}”`, PAD + 22, 412, CW - 44, 42, 4);
     ctx.fillStyle = "rgba(250,250,248,0.68)";
     ctx.font = '600 13px "JetBrains Mono", monospace';
     ctx.fillText(`${fmtDateShort(hero.date).toUpperCase()}  ·  ${hero.tool.toUpperCase()}`, PAD + 22, 588);
@@ -1008,7 +1012,7 @@ export async function renderTallSlide(canvas, slideId, d, { themeKey = "auto", p
       drawCard(ctx, PAD, qy, CW, qh, t);
       ctx.fillStyle = t.cardFg;
       ctx.font = `600 ${cfg.vig ? 17 : 20}px "Space Grotesk", sans-serif`;
-      wrapText(ctx, `“${q.quote}”`, PAD + 18, qy + 34, CW - 36, cfg.vig ? 23 : 27, cfg.vig ? 3 : 4);
+      wrapText(ctx, `“${privacy ? (q.public_quote || "Private prompt") : q.quote}”`, PAD + 18, qy + 34, CW - 36, cfg.vig ? 23 : 27, cfg.vig ? 3 : 4);
       drawPill(ctx, q.tag.toUpperCase(), PAD + 18, qy + qh - 38, { bg: "#FF3707", fg: "#FAFAF8", font: '700 11px "JetBrains Mono", monospace', h: 24 });
       ctx.textAlign = "right";
       ctx.fillStyle = t.cardMuted;
@@ -1053,7 +1057,7 @@ export async function renderTallSlide(canvas, slideId, d, { themeKey = "auto", p
 
   } else if (slideId === "skills") {
     const eco = d.ecosystem;
-    drawHeadline(ctx, `${eco.skills_total} custom skills in your *personal AI OS.*`, PAD, 146, CW, 46, t.fg, "#E7A92C", 3);
+    drawHeadline(ctx, `${eco.skills_total} installed skills in your *personal AI OS.*`, PAD, 146, CW, 46, t.fg, "#E7A92C", 3);
 
     const seen = new Set();
     const list = [];
@@ -1086,7 +1090,7 @@ export async function renderTallSlide(canvas, slideId, d, { themeKey = "auto", p
     ctx.fillStyle = t.muted;
     ctx.font = '700 12px "JetBrains Mono", monospace';
     ctx.fillText("TOP SHIPPED REPOSITORIES", PAD, 316);
-    const repos = g.top_repos.filter((r) => r.repo !== "cxo-dot-dev-clients").slice(0, 6);
+    const repos = g.top_repos.slice(0, 6);
     const maxC = Math.max(...repos.map((r) => r.commits), 1);
     let ry = 332;
     repos.forEach((r, i) => {
@@ -1096,7 +1100,7 @@ export async function renderTallSlide(canvas, slideId, d, { themeKey = "auto", p
       ctx.fillText(`0${i + 1}`, PAD + 16, ry + 38);
       ctx.fillStyle = "#1B1B18";
       ctx.font = '700 21px "Space Grotesk", sans-serif';
-      ctx.fillText(r.repo, PAD + 52, ry + 38);
+      ctx.fillText(privacy ? `Repository ${i + 1}` : r.repo, PAD + 52, ry + 38);
       ctx.textAlign = "right";
       ctx.fillStyle = t.cardMuted;
       ctx.font = '700 14px "JetBrains Mono", monospace';
@@ -1190,7 +1194,7 @@ export async function renderTallSlide(canvas, slideId, d, { themeKey = "auto", p
     ctx.font = '700 13px "JetBrains Mono", monospace';
     ctx.fillText("TOP WORKSTREAMS", PAD + 18, 1026);
     const ws = d.workstreams.slice(0, 5);
-    const wMax = Math.max(...ws.map((x) => x.codex_tokens), 1);
+    const wMax = Math.max(...ws.map((x) => x.git_commits), 1);
     ws.forEach((w, i) => {
       const wy = 1064 + i * 42;
       ctx.fillStyle = t.cardMuted;
@@ -1198,21 +1202,21 @@ export async function renderTallSlide(canvas, slideId, d, { themeKey = "auto", p
       ctx.fillText(`0${i + 1}`, PAD + 18, wy);
       ctx.fillStyle = "#FAFAF8";
       ctx.font = '700 18px "Space Grotesk", sans-serif';
-      ctx.fillText(fitText(ctx, w.name, 330), PAD + 52, wy);
+      ctx.fillText(fitText(ctx, privacy ? `Repository ${i + 1}` : w.name, 330), PAD + 52, wy);
       ctx.textAlign = "right";
       ctx.fillStyle = t.cardMuted;
       ctx.font = '600 13px "JetBrains Mono", monospace';
-      ctx.fillText(fmtTokens(w.codex_tokens), W - PAD - 18, wy);
+      ctx.fillText(fmtInt(w.git_commits), W - PAD - 18, wy);
       ctx.textAlign = "left";
       ctx.fillStyle = "rgba(250,250,248,0.12)";
       ctx.fillRect(PAD + 52, wy + 8, CW - 74, 6);
       ctx.fillStyle = i % 2 === 0 ? "#E7A92C" : "#FF3707";
-      ctx.fillRect(PAD + 52, wy + 8, Math.max(18, Math.round(((CW - 74) * w.codex_tokens) / wMax)), 6);
+      ctx.fillRect(PAD + 52, wy + 8, Math.max(18, Math.round(((CW - 74) * w.git_commits) / wMax)), 6);
     });
 
     // Signature Quote Pullout at bottom
     const sigQ = privacy
-      ? (d.archetype?.tagline || "Ship fast, audit swarms, roast slop on sight.")
+      ? (d.moments?.spicy?.[0]?.public_quote || d.archetype?.public_tagline || "Ship fast, audit swarms, roast slop on sight.")
       : (d.moments?.spicy?.[0]?.quote || d.archetype?.tagline || "Ship fast, audit swarms, roast slop on sight.");
     drawCard(ctx, PAD, 1288, CW, 210, t, { fill: "#141412", border: "#FF3707", shadow: "#FF3707" });
     ctx.fillStyle = "#FF3707";

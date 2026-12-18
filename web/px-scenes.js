@@ -248,7 +248,7 @@ function drawMissionControlDiorama(cv, t, FL, C, pal, opts = {}) {
     cv.rect(px + 1, FL, 4, 6, C.ink3);
   });
 
-  // ---- LEFT WING: Tall Overflowing 146B Token Vault & Gold Meter Tower ----
+  // ---- LEFT WING: Token Vault & Gold Meter Tower ----
   const mx = 66, my = FL - 70;
   cv.rect(mx + 3, my + 3, 52, 64, C.ink0);
   cv.rect(mx, my, 52, 64, pal.rackBody);
@@ -507,7 +507,7 @@ export function renderSlideVignette(canvasEl, kind = "compute", themeKey = "ink"
     PX.drawBot(cv, "rocket", "jump", "pink", 240, FL - 61, { scale: 3 });
     PX.drawBot(cv, "ai-brain", "cheer", "lightblue", 160, my, { scale: 2 });
   } else if (kind === "compute") {
-    // Datacenter rack + spinning gears + steam + 146B display
+    // Datacenter rack + spinning gears + steam + token display
     PX.drawGear(cv, 72, 74, 20, C.ink4, C.ink6, C.ink1, 0.4);
     PX.drawGear(cv, 102, 54, 13, C.gld, C.gldH, C.gldS, 1.1);
     PX.drawSteam(cv, 182, 46, t, isPaper ? C.pap4 : C.ink5);

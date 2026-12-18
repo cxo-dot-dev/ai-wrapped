@@ -80,8 +80,8 @@ const SLIDES = [
   { id: "cover", theme: "cover", light: false, label: "Cover" },
   { id: "compute", theme: "compute", light: false, label: "Year in Compute" },
   { id: "cost", theme: "cost", light: true, label: "API Market Value" },
-  { id: "rhythm", theme: "rhythm", light: false, label: "318 Days & Streak" },
-  { id: "wildest", theme: "wildest", light: true, label: "Wildest Day: Dec 4" },
+  { id: "rhythm", theme: "rhythm", light: false, label: "Activity & Streak" },
+  { id: "wildest", theme: "wildest", light: true, label: "Wildest Day" },
   { id: "eras", theme: "eras", light: false, label: "2026 AI Eras" },
   { id: "models", theme: "models", light: true, label: "Favorite Models" },
   { id: "effort", theme: "effort", light: false, label: "Reasoning Effort" },
@@ -93,7 +93,7 @@ const SLIDES = [
   { id: "moments-happy", theme: "moments-happy", light: false, label: "Pure Joy Quotes" },
   { id: "moments-funny", theme: "moments-funny", light: true, label: "Unhinged Side Quests" },
   { id: "os", theme: "os", light: false, label: "AI Studio Stack" },
-  { id: "skills", theme: "skills", light: false, label: "68 Custom Skills" },
+  { id: "skills", theme: "skills", light: false, label: "Installed Skills" },
   { id: "receipts", theme: "receipts", light: true, label: "Git Receipts" },
   { id: "poster", theme: "poster", light: false, label: "Archetype & Poster" },
   { id: "cta", theme: "cta", light: false, label: "Share & CXO.dev" },
@@ -140,20 +140,13 @@ function displayModel(name) {
 
 function displayMarathonTitle(item, idx) {
   if (!state.privacy) return item.title;
-  const map = [
-    "ChatPRD · Automated Trust & Ops Marathon",
-    "Backlog Triage & Classification Sprint",
-    "CXO.dev · AI Platform Architecture",
-    "ChatPRD · Support Tooling Migration",
-    "CXO.dev · Core Repo Refactor & CLI",
-  ];
-  return map[idx] || `${item.workstream} · Deep Marathon`;
+  return `Private session ${idx + 1}`;
 }
 
 function displayRepo(name) {
   if (!state.privacy) return name;
-  if (name.includes("client")) return "cxo-client-workspace";
-  return name;
+  const index = state.data.git.top_repos.findIndex((repo) => repo.repo === name);
+  return index >= 0 ? `Repository ${index + 1}` : "Private repository";
 }
 
 function buildSocialSummary(d) {
@@ -226,7 +219,7 @@ function renderProgress() {
 /* ---------- Individual Slide Renderers ---------- */
 function renderCover(d) {
   const h = d.headline;
-  const coverTools = ["Claude Code", "Codex", "Cursor", "Antigravity", "OpenClaw", "GitHub"];
+  const coverTools = [...new Set(d.ecosystem.tool_stack.flatMap((lane) => lane.tools.map((tool) => tool.name)))];
   const toolBadges = coverTools
     .map(
       (name) => `
@@ -242,7 +235,7 @@ function renderCover(d) {
       <div class="cover-top-row">
         <div class="kicker">
           <span class="kicker-pill cover-pill-accent">AI WRAPPED 2026</span>
-          <span>JAN 1 – DEC 17 · LOCAL RECEIPTS</span>
+          <span>JAN 1 – ${fmtDateShort(d.rhythm.daily.at(-1)?.d).toUpperCase()} · LOCAL RECEIPTS</span>
         </div>
         <div class="cover-live-status">
           <span class="cover-live-dot" aria-hidden="true"></span>
@@ -252,7 +245,7 @@ function renderCover(d) {
 
       <div class="cover-hero">
         <div class="cover-copy-col">
-          <div class="cover-owner-tag">${escapeHtml(d.meta.user).toUpperCase()}’S YEAR IN AI</div>
+          <div class="cover-owner-tag">${escapeHtml(state.privacy ? "Builder" : d.meta.user).toUpperCase()}’S YEAR IN AI</div>
           <h1 class="cover-title">
             AI Wrapped<br/>
             <span class="accent-red"><em>2026</em></span>
@@ -288,7 +281,7 @@ function renderCover(d) {
           <canvas id="coverPxCanvas" class="px-stage-canvas" aria-label="Animated 16-bit Fleet Commander pixel diorama"></canvas>
           <div class="cover-stage-caption">
             <span class="cover-stage-archetype">👑 ${escapeHtml(d.archetype.title)}</span>
-            <span class="cover-stage-meta">${d.codex.subagent_unique_names || 159} CREW · ${h.skills_installed} SKILLS</span>
+            <span class="cover-stage-meta">${d.codex.subagent_unique_names || 0} CREW · ${h.skills_installed} SKILLS</span>
           </div>
         </div>
       </div>
@@ -319,7 +312,7 @@ function renderCompute(d) {
         <div class="glass-box">
           <div class="stat-label">Codex Agent Runtime</div>
           <div class="stat-value accent-gold">${fmtInt(h.agent_runtime_hours)} hrs</div>
-          <div class="stat-note"><strong>${h.agent_runtime_days} full 24-hour days</strong> across ${fmtInt(d.codex.turns_count)} turns (~40 workweeks of AI labor).</div>
+          <div class="stat-note"><strong>${h.agent_runtime_days} full 24-hour days</strong> across ${fmtInt(d.codex.turns_count)} turns (~${(h.agent_runtime_hours / 40).toFixed(1)} workweeks of AI labor).</div>
         </div>
         <div class="glass-box">
           <div class="stat-label">Claude Output Generated</div>
@@ -339,7 +332,7 @@ function renderCompute(d) {
 function renderCost(d) {
   const c = d.market_cost;
   const cxPct = Math.round((c.codex_usd / Math.max(c.total_usd, 1)) * 100);
-  const clPct = 100 - cxPct;
+  const clPct = c.total_usd ? 100 - cxPct : 0;
 
   return `
     <div class="slide-content">
@@ -351,20 +344,20 @@ function renderCost(d) {
       <div>
         <div class="mega-num" style="color:var(--cxo-ink)">${fmtUsd(c.total_usd)}</div>
         <p class="hero-sub">
-          Estimated 2026 <strong>market API cost</strong> (with full 90–95% prompt caching applied) across your local Codex &amp; Claude Code logs — and Claude only kept Jul–Dec on disk.
+          Estimated 2026 <strong>market API cost</strong> across available Codex &amp; Claude Code logs, with estimated cache and token pricing.
         </p>
       </div>
 
       <div class="cost-bar-wrap">
         <div style="display:flex; justify-content:space-between; font-family:var(--font-mono); font-size:11.5px; gap:10px; flex-wrap:wrap">
           <span><strong style="color:#ff5b32">Codex API value: ${fmtUsd(c.codex_usd)}</strong> (${cxPct}%)</span>
-          <span><strong style="color:#e7a92c">Claude Code (Jul–Dec): ${fmtUsd(c.claude_usd)}</strong> (${clPct}%)</span>
+          <span><strong style="color:#e7a92c">Claude Code: ${fmtUsd(c.claude_usd)}</strong> (${clPct}%)</span>
         </div>
         <div class="cost-split-bar">
           <div class="cost-seg-codex" style="width:${cxPct}%"></div>
           <div class="cost-seg-claude" style="width:${clPct}%"></div>
         </div>
-        <div class="stat-note">Priced from 2026 API rate cards &amp; real sampled cache/output ratios (97.8% cache hit rate on Codex).</div>
+        <div class="stat-note">Claude uses recorded token categories; Codex cache and output ratios are estimated.</div>
       </div>
 
       <div class="grid-3">
@@ -428,20 +421,20 @@ function renderRhythm(d) {
 
       <div class="grid-3">
         <div class="glass-box">
-          <div class="stat-label">Active Streak</div>
+          <div class="stat-label">Longest Streak</div>
           <div class="stat-value accent-gold">${h.longest_streak} days</div>
-          <div class="stat-note">${fmtDateShort(h.streak_start)} → ${fmtDateShort(h.streak_end)} (unbroken today).</div>
+          <div class="stat-note">${h.longest_streak ? `${fmtDateShort(h.streak_start)} → ${fmtDateShort(h.streak_end)}${h.streak_end === r.daily[r.daily.length - 1]?.d ? " (ongoing)" : ""}.` : "No activity recorded yet."}</div>
         </div>
         <div class="glass-box">
           <div class="stat-label">Peak Build Hour</div>
           <div class="stat-value">${fmtHour(r.peak_hour)}</div>
-          <div class="stat-note">Plus <strong>${fmtInt(r.codex_late_night_threads)}</strong> midnight–5 AM Codex threads.</div>
+          <div class="stat-note">Plus <strong>${fmtInt(r.codex_late_night_threads)}</strong> midnight–5 AM Codex ${r.codex_late_night_threads === 1 ? "thread" : "threads"}.</div>
           <div class="hourly-bars">${hourBars}</div>
         </div>
         <div class="glass-box">
           <div class="stat-label">Weekend Shipping</div>
           <div class="stat-value">${r.weekend_active_days} days</div>
-          <div class="stat-note">Weekend days with live AI builds out of ${r.weekday_active_days + r.weekend_active_days} total active days.</div>
+          <div class="stat-note">Weekend days with recorded activity out of ${r.weekday_active_days + r.weekend_active_days} total active days.</div>
         </div>
       </div>
     </div>
@@ -450,13 +443,18 @@ function renderRhythm(d) {
 
 function renderWildest(d) {
   const w = d.wildest_day;
+  if ((w.activity_score ?? d.rhythm.daily.find((day) => day.d === w.date)?.s) === 0) return `<div class="slide-content"><h2 class="hero-title">No activity recorded yet</h2><p>No peak day could be determined from the available local logs.</p></div>`;
   const [wy, wm, wd] = (w.date || "2026-12-04").split("-").map(Number);
   const dt = new Date(wy, (wm || 1) - 1, wd || 1);
   const dow = dt.toLocaleDateString("en-US", { weekday: "short" }).toUpperCase();
   const mon = dt.toLocaleDateString("en-US", { month: "short" }).toUpperCase();
   const fullDate = dt.toLocaleDateString("en-US", { month: "long", day: "numeric" });
   const dayPad = String(wd || 1).padStart(2, "0");
-  const topTitle = w.headline || `${fullDate}: your single highest-intensity AI build sprint of ${wy}.`;
+  const topTitle = w.headline || `${fullDate}: your highest-scoring activity day of ${wy}.`;
+  const day = d.rhythm.daily.find((item) => item.d === w.date) || {};
+  const commits = w.git_commits ?? day.gt ?? 0;
+  const claudePrompts = w.claude_prompts ?? day.cl ?? 0;
+  const scoreExplanation = w.score_explanation || `4 × direct Codex threads + Claude prompts + 2 × Cursor commits + 3 × Antigravity runs + 2 × Git commits`;
 
   const beats = (w.timeline || []).map((b) => `
     <div class="tl-item">
@@ -465,7 +463,7 @@ function renderWildest(d) {
         <span class="tl-tool">${escapeHtml(b.tool)}</span>
       </div>
       <div>
-        <div class="tl-title">${escapeHtml(b.title)}</div>
+        <div class="tl-title">${escapeHtml(state.privacy && b.tool === "Codex" ? "Private session" : b.title)}</div>
         <div class="tl-detail">${escapeHtml(b.detail)}</div>
       </div>
     </div>
@@ -480,7 +478,7 @@ function renderWildest(d) {
           <div class="date-stamp-year">${wy}</div>
         </div>
         <div>
-          <div class="kicker"><span class="kicker-pill">04 // YOUR WILDEST DAY</span><span>${w.tokens_total ? fmtTokens(w.tokens_total) + " TOKENS" : "PEAK 24H SPRINT"}</span></div>
+          <div class="kicker"><span class="kicker-pill">04 // YOUR WILDEST DAY</span><span>${`${fmtInt(w.activity_score ?? day.s)} ACTIVITY POINTS`}</span></div>
           <h2 class="hero-title" style="font-size:clamp(28px,4.1vw,44px)">${escapeHtml(topTitle)}</h2>
         </div>
       </div>
@@ -488,21 +486,22 @@ function renderWildest(d) {
       <div class="grid-3">
         <div class="glass-box">
           <div class="stat-label">Codex Swarm</div>
-          <div class="stat-value accent-red">${fmtInt(w.codex_subagents)} subagents</div>
-          <div class="stat-note">From <strong>${fmtInt(w.codex_main)}</strong> direct threads + <strong>${fmtInt(w.codex_guardian)}</strong> auto-reviews.</div>
+          <div class="stat-value accent-red">${fmtInt(w.codex_main)} direct threads</div>
+          <div class="stat-note"><strong>${fmtInt(w.codex_subagents)}</strong> subagents + <strong>${fmtInt(w.codex_guardian)}</strong> auto-reviews. ${w.tokens_total ? `${fmtTokens(w.tokens_total)} Codex tokens.` : ""}</div>
         </div>
         <div class="glass-box">
           <div class="stat-label">Claude Code Sprint</div>
-          <div class="stat-value" style="color:var(--cxo-cobalt)">${fmtInt(w.claude_msgs)} msgs</div>
-          <div class="stat-note">Triggering <strong>${fmtInt(w.claude_tools)}</strong> tool calls in a single day.</div>
+          <div class="stat-value" style="color:var(--cxo-cobalt)">${fmtInt(claudePrompts)} prompts</div>
+          <div class="stat-note">${fmtInt(w.claude_msgs)} message events · ${fmtInt(w.claude_tools)} tool calls.</div>
         </div>
         <div class="glass-box">
-          <div class="stat-label">Antigravity Burst</div>
-          <div class="stat-value">${fmtInt(w.antigravity_runs)} runs</div>
-          <div class="stat-note">All running in parallel on the exact same day.</div>
+          <div class="stat-label">Git Shipping</div>
+          <div class="stat-value">${fmtInt(commits)} commits</div>
+          <div class="stat-note">${fmtInt(day.cu || 0)} Cursor commits · ${fmtInt(w.antigravity_runs)} Antigravity runs.</div>
         </div>
       </div>
 
+      <p class="stat-note">Score: ${escapeHtml(scoreExplanation)}.</p>
       <div class="timeline-list">${beats}</div>
     </div>
   `;
@@ -519,7 +518,7 @@ function renderEras(d) {
     const cCursor = Math.round((Math.min(m.cursor_commits, 500) / maxCursor) * 42);
     const cCodex = Math.round((m.codex_main / maxCodex) * 65);
     const cAg = Math.round((m.antigravity / maxAg) * 45);
-    const tip = `${m.label} 2026: Codex ${m.codex_main} threads | Claude ${m.claude_cli} CLI + ${m.claude_sessions} sessions | Cursor ${m.cursor_commits} scored | Antigravity ${m.antigravity}`;
+    const tip = `${m.label} 2026: Codex ${m.codex_main} threads | Claude ${m.claude_cli} prompts + ${m.claude_sessions} sessions | Cursor ${m.cursor_commits} scored | Antigravity ${m.antigravity}`;
     return `
       <div class="era-col" title="${escapeHtml(tip)}">
         <div class="era-stack">
@@ -537,7 +536,7 @@ function renderEras(d) {
     <div class="slide-content">
       <div>
         <div class="kicker"><span class="kicker-pill">05 // YOUR 2026 ERAS</span><span>MULTI-TOOL EVOLUTION</span></div>
-        <h2 class="hero-title">Loyalty is overrated — you moved in <em>three distinct eras</em>.</h2>
+        <h2 class="hero-title">Loyalty is overrated — your <em>tool activity evolved</em>.</h2>
       </div>
 
       <div>
@@ -551,21 +550,11 @@ function renderEras(d) {
       </div>
 
       <div class="grid-3">
-        <div class="glass-box">
-          <div class="stat-label accent-coral">Q1 · Jan – Mar</div>
-          <div class="stat-value" style="font-size:20px">Claude CLI + Cursor</div>
-          <div class="stat-note"><strong>2,051</strong> Claude prompts in Jan–Feb alongside heavy Cursor Composer shipping.</div>
-        </div>
-        <div class="glass-box">
-          <div class="stat-label accent-gold">Q2–Q3 · Apr – Sep</div>
-          <div class="stat-value" style="font-size:20px">Codex Ascent &amp; OpenClaw</div>
-          <div class="stat-note">Codex grows <strong>10×</strong> from Jan to Sep while OpenClaw (${fmtInt(d.ecosystem.openclaw_mb)} MB) spins up in July.</div>
-        </div>
-        <div class="glass-box">
-          <div class="stat-label accent-pink">Q4 · Oct – Dec</div>
-          <div class="stat-value" style="font-size:20px">Parallel Agent Fleet</div>
-          <div class="stat-note">Codex surges to <strong>229/mo</strong> + Guardian reviews; Claude hits <strong>548</strong> sessions in Nov; Antigravity rockets to <strong>103</strong> in Dec.</div>
-        </div>
+        ${[["Q1 · Jan – Mar", 0, 3], ["Q2–Q3 · Apr – Sep", 3, 9], ["Q4 · Oct – Dec", 9, 12]].map(([label, start, end]) => {
+          const months = d.eras.slice(start, end);
+          const total = (key) => months.reduce((sum, month) => sum + (month[key] || 0), 0);
+          return `<div class="glass-box"><div class="stat-label">${label}</div><div class="stat-value" style="font-size:20px">${fmtInt(total("codex_main"))} Codex threads</div><div class="stat-note">${fmtInt(total("claude_cli"))} Claude prompts · ${fmtInt(total("claude_sessions"))} sessions · ${fmtInt(total("cursor_commits"))} Cursor commits · ${fmtInt(total("antigravity"))} Antigravity runs</div></div>`;
+        }).join("")}
       </div>
     </div>
   `;
@@ -663,8 +652,8 @@ function renderEffort(d) {
     <div class="slide-content">
       <div>
         <div class="kicker"><span class="kicker-pill">07 // REASONING EFFORT</span><span>HOW HARD YOU MADE THEM THINK</span></div>
-        <h2 class="hero-title"><span class="accent-gold">${highPlusPct}%</span> ran on <em>High, XHigh, Persistent, or Ultra</em>.</h2>
-        <p class="hero-sub">Less than 0.5% ran on Low. You never once told a model to “keep it quick” — you made them write a PhD dissertation for every button.</p>
+        <h2 class="hero-title"><span class="accent-gold">${highPlusPct}%</span> ran on <em>High, XHigh, Persistent, or Ultra</em> by token share.</h2>
+        <p class="hero-sub">${((100 * list.filter((x) => x.effort === "low").reduce((sum, x) => sum + x.tokens, 0)) / totalTok).toFixed(1)}% of recorded tokens ran on Low.</p>
       </div>
 
       <div class="rank-list">${rows}</div>
@@ -688,7 +677,7 @@ function renderDelegation(d) {
         <div class="glass-box">
           <div class="stat-label">Direct Sessions</div>
           <div class="stat-value">${fmtInt(h.total_sessions_direct)}</div>
-          <div class="stat-note">Conversations you initiated directly across Codex, Claude, Cursor &amp; Antigravity.</div>
+          <div class="stat-note">Direct sessions recorded in Codex and Claude Code.</div>
         </div>
         <div class="glass-box">
           <div class="stat-label">Subagents Spawned</div>
@@ -707,7 +696,7 @@ function renderDelegation(d) {
           <div class="stat-label">Delegation Multiplier</div>
           <div class="stat-value accent-mint" style="font-size:26px">${(h.total_subagents_and_reviews / Math.max(h.total_sessions_direct, 1)).toFixed(1)}× background agents per direct session</div>
         </div>
-        <span class="cast-pill">Next up: Meet your ${cx.subagent_unique_names || 159} named crew →</span>
+        <span class="cast-pill">Next up: Meet your ${cx.subagent_unique_names || 0} named crew →</span>
       </div>
     </div>
   `;
@@ -717,9 +706,9 @@ function renderCrew(d) {
   const cx = d.codex;
   const topRuns = cx.subagent_cast || [];
   const topSpend = cx.subagent_top_spenders || [];
-  const empOfYear = topRuns[0] || { name: "Herschel", count: 12, tokens: 980e6 };
-  const biggestBrain = topSpend[0] || { name: "Aristotle", count: 10, tokens: 1.64e9 };
-  const runnerUp = topRuns[1] || { name: "Huygens", count: 11, tokens: 1.56e9 };
+  const empOfYear = topRuns[0] || { name: "No recorded agent", count: 0, tokens: 0 };
+  const biggestBrain = topSpend[0] || { name: "No recorded agent", count: 0, tokens: 0 };
+  const runnerUp = topRuns[1] || { name: "No second agent", count: 0, tokens: 0 };
 
   const rosterCards = topRuns.slice(0, 16).map((c) => `
     <div class="crew-card">
@@ -766,7 +755,7 @@ function renderCrew(d) {
       </div>
 
       <div>
-        <div class="stat-label" style="margin-bottom:8px">Top 16 Crew Roster (Out of ${cx.subagent_unique_names || 159} Unique Agent Names)</div>
+        <div class="stat-label" style="margin-bottom:8px">Top 16 Crew Roster (Out of ${cx.subagent_unique_names || 0} Unique Agent Names)</div>
         <div class="crew-grid">${rosterCards}</div>
       </div>
     </div>
@@ -775,15 +764,15 @@ function renderCrew(d) {
 
 function renderWorkstreams(d) {
   const ws = d.workstreams.slice(0, 5);
-  const maxTok = Math.max(...ws.map((x) => x.codex_tokens), 1);
+  const maxTok = Math.max(...ws.map((x) => x.git_commits), 1);
   const wsHtml = ws.map((w, i) => `
     <div class="rank-row">
       <div class="rank-num">#${i + 1}</div>
       <div class="rank-main">
-        <div class="rank-title">${escapeHtml(w.name)}</div>
-        <div class="rank-bar-bg"><div class="rank-bar-fill" style="width:${Math.max(8, Math.round((w.codex_tokens / maxTok) * 100))}%; background:var(--cxo-gold)"></div></div>
+        <div class="rank-title">${escapeHtml(displayRepo(w.name))}</div>
+        <div class="rank-bar-bg"><div class="rank-bar-fill" style="width:${Math.max(8, Math.round((w.git_commits / maxTok) * 100))}%; background:var(--cxo-gold)"></div></div>
       </div>
-      <div class="rank-val">${fmtTokens(w.codex_tokens)} · ${fmtInt(w.git_commits)} commits</div>
+      <div class="rank-val">${fmtInt(w.git_commits)} commits</div>
     </div>
   `).join("");
 
@@ -802,7 +791,7 @@ function renderWorkstreams(d) {
     <div class="slide-content">
       <div>
         <div class="kicker"><span class="kicker-pill">10 // TOP ALBUMS &amp; MARATHONS</span><span>WHERE YOUR BRAIN LIVED</span></div>
-        <h2 class="hero-title">Most time spent shipping <em>${escapeHtml(ws[0]?.name || "your core repos")}</em>${ws[1] ? ` &amp; <em>${escapeHtml(ws[1].name)}</em>` : ""}.</h2>
+        <h2 class="hero-title">Most commits shipped in <em>${escapeHtml(ws[0] ? displayRepo(ws[0].name) : "your repositories")}</em>${ws[1] ? ` &amp; <em>${escapeHtml(displayRepo(ws[1].name))}</em>` : ""}.</h2>
       </div>
 
       <div class="grid-2">
@@ -822,8 +811,8 @@ function renderWorkstreams(d) {
 function renderLinguistics(d) {
   const l = d.linguistics;
   const verbs = l.top_verbs.slice(0, 6).map((v) => `<span class="chip"><strong>${escapeHtml(v.verb)}</strong> · ${v.count}</span>`).join("");
-  const topics = l.top_topics.slice(0, 10).map((t) => `<span class="chip">${escapeHtml(t.word)}</span>`).join("");
-  const cmds = d.claude.slash_commands.slice(0, 6).map((c) => `<span class="chip"><code>${escapeHtml(c.cmd)}</code> ×${c.count}</span>`).join("");
+  const topics = (state.privacy ? [] : l.top_topics).slice(0, 10).map((t) => `<span class="chip">${escapeHtml(t.word)}</span>`).join("");
+  const cmds = (state.privacy ? [] : d.claude.slash_commands).slice(0, 6).map((c) => `<span class="chip"><code>${escapeHtml(c.cmd)}</code> ×${c.count}</span>`).join("");
 
   return `
     <div class="slide-content">
@@ -855,11 +844,11 @@ function renderLinguistics(d) {
           <div class="stat-label" style="margin-bottom:8px">Favorite Action Verbs</div>
           <div class="pill-cloud">${verbs}</div>
           <div class="stat-label" style="margin:12px 0 8px">Top Slash Commands</div>
-          <div class="pill-cloud">${cmds}</div>
+          <div class="pill-cloud">${state.privacy ? "Hidden in Privacy Mode" : cmds}</div>
         </div>
         <div class="glass-box">
           <div class="stat-label" style="margin-bottom:8px">Signature Prompt Vocabulary</div>
-          <div class="pill-cloud">${topics}</div>
+          <div class="pill-cloud">${state.privacy ? "Hidden in Privacy Mode" : topics}</div>
         </div>
       </div>
     </div>
@@ -868,12 +857,12 @@ function renderLinguistics(d) {
 
 function renderQuoteSpotlight(d, kind, kickerNum, kickerLabel, headingHtml) {
   const list = d.moments[kind] || [];
-  const hero = list[0];
+  const hero = list[0] || { quote: "No matching prompts captured in local logs", public_quote: "No matching prompts captured in local logs", tag: "No receipts", date: "", tool: "Local logs" };
   const rest = list.slice(1, 5);
-  const heroText = state.privacy && hero.public_quote ? hero.public_quote : hero.quote;
+  const heroText = state.privacy ? (hero.public_quote || "Private prompt") : hero.quote;
 
   const restCards = rest.map((q) => {
-    const text = state.privacy && q.public_quote ? q.public_quote : q.quote;
+    const text = state.privacy ? (q.public_quote || "Private prompt") : q.quote;
     return `
       <article class="quote-card">
         <div class="quote-text">“${escapeHtml(text)}”</div>
@@ -888,12 +877,12 @@ function renderQuoteSpotlight(d, kind, kickerNum, kickerLabel, headingHtml) {
   return `
     <div class="slide-content">
       <div>
-        <div class="kicker"><span class="kicker-pill">${kickerNum} // ${kickerLabel}</span><span>VERBATIM 2026 RECEIPTS</span></div>
+        <div class="kicker"><span class="kicker-pill">${kickerNum} // ${kickerLabel}</span><span>${list.length ? "VERBATIM 2026 RECEIPTS" : "NO MATCHING RECEIPTS"}</span></div>
         <h2 class="hero-title" style="font-size:clamp(28px,4vw,42px)">${headingHtml}</h2>
       </div>
 
       <div class="hero-quote-box ${kind}">
-        <div class="hero-quote-text">“${escapeHtml(heroText)}”</div>
+        <div class="hero-quote-text">${list.length ? `“${escapeHtml(heroText)}”` : escapeHtml(heroText)}</div>
         <div class="hero-quote-meta">
           <span class="quote-tag">${escapeHtml(hero.tag)}</span>
           <span>${fmtDateShort(hero.date)} · ${escapeHtml(hero.tool)}</span>
@@ -955,7 +944,7 @@ function renderSkills(d) {
     <div class="skill-feature-card">
       <div class="skill-feature-name">/${escapeHtml(s.name)}</div>
       <div class="skill-feature-desc">${escapeHtml(s.desc || "Custom workflow skill")}</div>
-      <div class="skill-feature-meta">${s.uses > 0 ? `${fmtInt(s.uses)} attributed turns` : "Signature custom skill"}</div>
+      <div class="skill-feature-meta">${s.uses > 0 ? `${fmtInt(s.uses)} attributed turns` : "Installed skill"}</div>
     </div>
   `).join("");
 
@@ -970,12 +959,12 @@ function renderSkills(d) {
   return `
     <div class="slide-content">
       <div>
-        <div class="kicker"><span class="kicker-pill">16 // YOUR PERSONAL SKILL OS</span><span>${eco.skills_total} CUSTOM SKILLS + ${d.claude.scheduled_tasks.length} CRON AGENTS</span></div>
-        <h2 class="hero-title" style="font-size:clamp(28px,4vw,42px)">${eco.skills_total} custom skills wired into your <em>personal AI OS</em>.</h2>
+        <div class="kicker"><span class="kicker-pill">16 // YOUR PERSONAL SKILL OS</span><span>${eco.skills_total} INSTALLED SKILLS + ${d.claude.scheduled_tasks.length} CRON AGENTS</span></div>
+        <h2 class="hero-title" style="font-size:clamp(28px,4vw,42px)">${eco.skills_total} installed skills available in your <em>personal AI OS</em>.</h2>
       </div>
 
       <div>
-        <div class="stat-label" style="margin-bottom:8px">Signature &amp; Most-Invoked Skills</div>
+        <div class="stat-label" style="margin-bottom:8px">Featured Skills</div>
         <div class="skills-spotlight">${spotlightHtml}</div>
       </div>
 
@@ -1053,7 +1042,7 @@ function renderPosterSlide(d) {
             <h2 class="hero-title" style="font-size:clamp(28px,3.7vw,42px); margin-top:8px">
               <span class="accent-red">${escapeHtml(a.title)}</span>
             </h2>
-            <p class="hero-sub" style="font-size:14.5px; margin-top:8px">${escapeHtml(a.tagline)}</p>
+            <p class="hero-sub" style="font-size:14.5px; margin-top:8px">${escapeHtml(state.privacy ? a.public_tagline || "Ship fast, audit swarms, roast slop on sight." : a.tagline)}</p>
           </div>
 
           <div class="poster-traits-strip">${traitsHtml}</div>

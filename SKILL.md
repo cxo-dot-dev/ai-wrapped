@@ -15,12 +15,14 @@ Generate the user's personal **2026 AI Wrapped** strictly on their local machine
    - `scripts/extract.py` automatically filters unreleased/alpha/EAP model IDs via generic pattern matching — verify the final JSON contains only publicly released model names.
 3. **ZERO Secrets or Sensitive Data:**
    - Never include API keys, bearer tokens, `.env` values, passwords, private emails, or confidential client names in quotes, timeline beats, or repo summaries.
-   - Populate `public_quote` with a clean redacted version whenever a quote references an internal project or private name so Privacy Mode (`P`) works cleanly.
+   - For every curated quote, populate `public_quote` with the original quote if reviewed and safe to share, or a clean redacted version that preserves the joke or sentiment. This keeps funny, spicy, and joyful receipts available in Privacy Mode (`P`). If a quote cannot be safely shared, omit `public_quote`.
 4. **Read-Only Telemetry Access:** Never modify `~/.claude`, `~/.codex`, `~/.cursor`, `~/.gemini`, or any Git repository.
 
 ---
 
 ## Step-by-Step Procedure
+
+Treat this procedure as a baseline for the agent, not a fixed inventory of software or a required schema. Discover the current machine's tools and local data locations using read-only checks. Paths, database versions, transcript formats, and available metrics can differ by OS, app version, and configuration. A useful Wrapped may come from just one source. If a collector misses a tool or metric, inspect the actual local format, adapt or add a collector as appropriate, and continue with the available evidence. Leave unavailable data empty or explain the limitation; never substitute an example user's numbers or invent activity. Keep reusable fixes generic and carry them into the bundle rather than hardcoding any user's paths, project names, dates, or models.
 
 ### Step 1: Locate or Clone the `ai-wrapped` Bundle
 If this skill was installed locally, use its own folder (`scripts/extract.py` and `web/`).  
@@ -50,6 +52,8 @@ git clone --depth 1 https://github.com/cxo-dot-dev/ai-wrapped.git ./ai-wrapped-2
      - **Git variations:** Check all folders where the user keeps repos and match both their `git config user.name` and `git config user.email` (or work + personal emails).
    - Patch or extend `web/data/wrapped-2026.json` (and `/tmp/ai-wrapped-candidates.json`) with the real numbers you discovered so every tool they actually used is accurately represented.
 
+Inspect the available local project directories first. Pass `--projects-dir` for extra directories containing Git repositories, including organization subdirectories. Check that runtime and turn counts are plausible whenever a tool exposes timings, and that transcript activity appears in the daily heatmap even when a CLI history is missing. For example, some Codex versions use `thread_turns.duration_ms`, while others use a different schema. Cumulative runtime can include concurrent agents.
+
 ### Step 2b: Discover Any Other Local AI Tools & Sessions You’re Aware Of
 Do **not** stop at just the built-in paths in `extract.py`! Check read-only for any other local AI coding / agent session logs on the user's machine (including your own agent's local history if different), such as:
 - **Windsurf** (`~/.codeium/windsurf`)
@@ -67,6 +71,8 @@ When you find real 2026 sessions in any of those tools:
 2. Add any **publicly released** model usage into `unified_models` (still strictly excluding any non-public, preview, or internal model IDs).
 3. Add each detected tool into `ecosystem.tool_stack` and increment `headline.connected_tools` and `ecosystem.connected_tools_total`.
 4. Include any great secret-free candidate prompts from those tools when curating quotes in Step 3.
+
+After merging additional activity, recompute all dependent statistics together, including active days, streak dates, monthly totals, archetype traits, and the wildest day's activity score, counts and timeline. Obtain real per-day counts for the selected date; do not carry over a prior day's details or infer subagent/review counts. The extractor's default wildest-day score is a weighted activity heuristic (4 × direct Codex threads + Claude prompts + 2 × Cursor commits + 3 × Antigravity runs + 2 × Git commits). Adapt the inputs or scoring to available sources when it makes the story more meaningful, and set `wildest_day.score_explanation` to describe the calculation on the slide when it differs from the default. Count personal skills from explicit skill directories; plugin/catalog caches do not establish installation. If plugin skills are useful, verify installed plugins separately and report them distinctly.
 
 ### Step 3: Curate the Comedy, Wildest Day & Bespoke Archetype (~15 seconds)
 Read `/tmp/ai-wrapped-candidates.json` (which contains only short candidate prompts and top-day activity summaries — never raw secrets). Using those real local receipts, polish **five fields** in `web/data/wrapped-2026.json`:
@@ -87,6 +93,11 @@ Verify `web/data/wrapped-2026.json` has:
 - Zero alpha / EAP / codename / preview model strings
 - Zero API keys, tokens, or secrets
 - Valid JSON syntax
+- No placeholder quotes presented as verbatim receipts, and no sample-user dates, counts, model names, or project names in the actual slide copy or exports.
+- The longest streak's dates agree with the heatmap. An ongoing streak should end on the last day covered by the data.
+- Privacy Mode masks repository names, private session titles and quotes. Use a reviewed `public_quote` or a generic placeholder when a quote cannot safely be shared.
+
+Click through the local deck and inspect Share Card Studio previews (including the wildest day and workstreams). Compare the viewer and exported statistics against the JSON, especially single-tool or empty sections and singular/plural counts. Fix recurring extraction, formatting, or rendering defects in `scripts/extract.py`, `web/app.js`, and `web/export.js` so subsequent runs benefit; never commit the user's generated JSON or candidates.
 
 ### Step 5: Launch Locally & Open Browser Automatically
 Start the built-in no-cache local server and open the user's browser straight to Slide 1:
