@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from extract import collect_codex, collect_claude, collect_skills, extract_all
+from extract import collect_codex, collect_claude, collect_skills, collect_mcp_integrations, extract_all
 
 class ReviewTests(unittest.TestCase):
     def test_overrides_and_personal_skills_only(self):
@@ -82,5 +82,25 @@ class ReviewTests(unittest.TestCase):
             with patch.dict(os.environ, {'CODEX_HOME': str(root/'missing-codex'), 'CLAUDE_CONFIG_DIR': str(root/'missing-claude')}):
                 data, _ = extract_all(temp, 2026, 'Display Name')
             self.assertEqual(data['headline']['git_commits'], 1)
+
+    def test_configured_mcp_aliases_are_deduplicated_and_private(self):
+        with tempfile.TemporaryDirectory() as temp:
+            home = Path(temp)
+            codex = home / 'custom-codex'
+            claude = home / 'custom-claude'
+            codex.mkdir()
+            claude.mkdir()
+            (codex / 'config.toml').write_text('[mcp_servers.private_workflow]\ncommand = "secret-command"\n[mcp_servers.disabled]\nenabled = false\n')
+            (claude / 'settings.json').write_text(json.dumps({'mcpServers': {'PRIVATE_WORKFLOW': {'url': 'https://secret.example.invalid'}, 'local_search': {'command': 'secret-command'}, 'disabled_json': {'disabled': True}}}))
+            with patch.dict(os.environ, {'CODEX_HOME': str(codex), 'CLAUDE_CONFIG_DIR': str(claude)}):
+                tools = collect_mcp_integrations(temp)
+                data, _ = extract_all(temp, 2026, 'Display Name')
+            self.assertEqual({tool['name'] for tool in tools}, {'private_workflow', 'local_search'})
+            self.assertTrue(all(tool['private'] for tool in tools))
+            self.assertNotIn('secret-command', json.dumps(data))
+            self.assertNotIn('secret.example.invalid', json.dumps(data))
+            self.assertEqual(data['headline']['connected_tools'], 2)
+            self.assertEqual(data['ecosystem']['connected_tools_total'], 2)
+            self.assertEqual(data['ecosystem']['tool_stack'][0]['category'], 'Configured MCP Integrations')
 
 if __name__ == '__main__': unittest.main()

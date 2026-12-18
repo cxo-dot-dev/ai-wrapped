@@ -1,3 +1,4 @@
+import { ecosystemLanes } from "./ecosystem.js";
 // Gallery-Grade Collectible Poster & Per-Slide PNG Studio Renderer
 // CXO.DEV Swiss Editorial × 16-Bit Pixel Craft (Zero Gradients, Zero Full-Red Grounds)
 import { renderFleetScene, renderSlideVignette } from "./px-scenes.js";
@@ -2152,10 +2153,11 @@ export async function renderSlideCardCanvas(
       });
     }
   } else if (slideId === "os") {
-    // 46 TOOLS CATEGORIZED SWISS PILL GRID
+    const lanes = ecosystemLanes(d, privacy);
+    const count = lanes.reduce((sum, lane) => sum + lane.tools.length, 0);
     const ny = drawEditorialHeadline(
       ctx,
-      `${d.ecosystem.connected_tools_total} separate tools wired into *one Mac.*`,
+      count ? `${count} ${count === 1 ? "tool" : "tools"} in your *AI ecosystem.*` : "No local tools identified yet.",
       pad,
       topStart + (isWide ? 44 : 50),
       contentW,
@@ -2164,18 +2166,18 @@ export async function renderSlideCardCanvas(
       t.accentOnBg,
       2
     );
-    const lanes = d.ecosystem.tool_stack || [];
     const startY = ny + 22;
 
     if (isWide) {
-      // 2×2 top + 1 full-width bottom (exact mirror of slide UI!)
       const gap = 16;
       const cw = (contentW - gap) / 2;
-      const rowH = Math.floor((footerTop - startY - 18 - gap * 2) / 3);
+      const rows = Math.max(1, Math.ceil(lanes.length / 2));
+      const rowH = Math.min(200, Math.floor((footerTop - startY - 18 - gap * (rows - 1)) / rows));
+      const offsetY = startY + Math.max(0, (footerTop - startY - rows * rowH - gap * (rows - 1)) / 2);
       lanes.forEach((lane, idx) => {
-        const isLast = idx === lanes.length - 1;
+        const isLast = idx === lanes.length - 1 && lanes.length % 2 === 1;
         const lx = isLast ? pad : pad + (idx % 2) * (cw + gap);
-        const ly = isLast ? startY + 2 * (rowH + gap) : startY + Math.floor(idx / 2) * (rowH + gap);
+        const ly = offsetY + Math.floor(idx / 2) * (rowH + gap);
         const lw = isLast ? contentW : cw;
         drawSwissCard(ctx, lx, ly, lw, rowH, { fill: t.card, border: t.border, shadow: t.shadow, shadowOff: 5 });
         ctx.fillStyle = lane.color || t.accent;
@@ -2208,9 +2210,10 @@ export async function renderSlideCardCanvas(
       });
     } else {
       const gap = 16;
-      const laneH = Math.floor((footerTop - startY - 18 - gap * (lanes.length - 1)) / Math.max(lanes.length, 1));
+      const laneH = Math.min(220, Math.floor((footerTop - startY - 18 - gap * (lanes.length - 1)) / Math.max(lanes.length, 1)));
+      const offsetY = startY + Math.max(0, (footerTop - startY - lanes.length * laneH - gap * Math.max(0, lanes.length - 1)) / 2);
       lanes.forEach((lane, idx) => {
-        const ly = startY + idx * (laneH + gap);
+        const ly = offsetY + idx * (laneH + gap);
         drawSwissCard(ctx, pad, ly, contentW, laneH, { fill: t.card, border: t.border, shadow: t.shadow, shadowOff: 6 });
         ctx.fillStyle = lane.color || t.accent;
         ctx.fillRect(pad + 20, ly + 20, 14, 14);

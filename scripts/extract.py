@@ -790,6 +790,70 @@ def collect_cursor_and_ag(home, year, daily):
     return cursor_commits, ag_runs
 
 
+def collect_mcp_integrations(home):
+    """Read configured server aliases only; never copy endpoints, args, or credentials."""
+    names = {}
+
+    def add_servers(servers):
+        if not isinstance(servers, dict):
+            return
+        for name, config in servers.items():
+            if not isinstance(name, str) or not isinstance(config, dict):
+                continue
+            if config.get("enabled") is False or config.get("disabled") is True:
+                continue
+            if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,59}", name) or SECRET_RE.search(name):
+                continue
+            names.setdefault(name.casefold(), name)
+
+    codex_config = os.path.join(codex_config_dir(home), "config.toml")
+    try:
+        with open(codex_config, "rb") as config_file:
+            raw = config_file.read()
+        try:
+            import tomllib
+        except ImportError:
+            # Python 3.9/3.10: read only ordinary top-level server sections.
+            servers = {}
+            current = None
+            for line in raw.decode("utf-8").splitlines():
+                if line.lstrip().startswith("["):
+                    match = re.match(r'^\s*\[mcp_servers\.(?:"([^"]+)"|\'([^\']+)\'|([A-Za-z0-9_-]+))\]\s*(?:#.*)?$', line)
+                    current = next((group for group in match.groups() if group), None) if match else None
+                    if current:
+                        servers.setdefault(current, {})
+                elif current and re.match(r"^\s*enabled\s*=\s*false\s*(?:#.*)?$", line):
+                    servers[current]["enabled"] = False
+            add_servers(servers)
+        else:
+            add_servers(tomllib.loads(raw.decode("utf-8")).get("mcp_servers"))
+    except (OSError, UnicodeError, ValueError):
+        pass
+
+    claude_dir = claude_config_dir(home)
+    for path in dict.fromkeys([
+        os.path.join(home, ".claude.json"),
+        os.path.join(claude_dir, ".claude.json"),
+        os.path.join(claude_dir, "settings.json"),
+        os.path.join(claude_dir, ".mcp.json"),
+        os.path.join(home, ".cursor", "mcp.json"),
+    ]):
+        try:
+            with open(path, encoding="utf-8") as config_file:
+                config = json.load(config_file)
+            if isinstance(config, dict):
+                add_servers(config.get("mcpServers"))
+                projects = config.get("projects") or {}
+                if isinstance(projects, dict):
+                    for project in projects.values():
+                        if isinstance(project, dict):
+                            add_servers(project.get("mcpServers"))
+        except (OSError, UnicodeError, ValueError):
+            continue
+
+    return [{"name": name, "detail": "Configured MCP server", "private": True} for name in names.values()]
+
+
 def collect_skills(home):
     skills = {}
     for root in [
@@ -1259,11 +1323,16 @@ def extract_all(home, year, user_name, extra_project_dirs=None):
     if os.path.isdir(os.path.join(home, ".openclaw")):
         detected_agents.append({"name": "OpenClaw", "detail": "Local agent runtime"})
     if git_data["total_commits"] > 0:
-        detected_agents.append({"name": "GitHub", "detail": f"{git_data['total_commits']:,} commits"})
+        detected_agents.append({"name": "Git", "detail": f"{git_data['total_commits']:,} commits"})
 
-    tool_stack = [
-        {"category": "Detected AI Agents & Dev Tools", "color": "#FF3707", "tools": detected_agents or [{"name": "GitHub", "detail": "Local Git"}]},
-    ]
+    tool_stack = []
+    if detected_agents:
+        tool_stack.append({"category": "Detected AI Agents & Dev Tools", "color": "#FF3707", "tools": detected_agents})
+    detected_names = {tool["name"].casefold() for tool in detected_agents}
+    configured_mcp = [tool for tool in collect_mcp_integrations(home) if tool["name"].casefold() not in detected_names]
+    if configured_mcp:
+        tool_stack.append({"category": "Configured MCP Integrations", "color": "#E7A92C", "tools": configured_mcp})
+    connected_tools_total = len(detected_agents) + len(configured_mcp)
 
     # Skills categorized
     skill_list = sorted(skills_map.keys())
@@ -1314,7 +1383,7 @@ def extract_all(home, year, user_name, extra_project_dirs=None):
         "streak_start": best_start,
         "streak_end": best_end,
         "delegation_token_pct": deleg_pct,
-        "connected_tools": len(detected_agents),
+        "connected_tools": connected_tools_total,
         "skills_installed": len(skill_list),
         "git_commits": git_data["total_commits"],
         "repos_shipped": git_data["repos_shipped"],
@@ -1386,7 +1455,7 @@ def extract_all(home, year, user_name, extra_project_dirs=None):
             "funny": funny_c[:5],
         },
         "ecosystem": {
-            "connected_tools_total": len(detected_agents),
+            "connected_tools_total": connected_tools_total,
             "tool_stack": tool_stack,
             "skills_total": len(skill_list),
             "skills_by_category": skills_by_cat,
