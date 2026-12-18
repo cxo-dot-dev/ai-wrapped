@@ -576,7 +576,7 @@ function renderModels(d) {
       <div>${renderProviderLogo(item.provider)}</div>
       <div class="rank-main">
         <div class="rank-title">
-          ${escapeHtml(displayModel(item.model))}
+          <span class="model-name">${escapeHtml(displayModel(item.model))}</span>
           <span class="provider-tag">${escapeHtml(item.tool)}</span>
         </div>
         <div class="rank-bar-bg">
