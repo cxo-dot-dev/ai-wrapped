@@ -261,6 +261,19 @@ def canonical_repo_name(name_or_url):
     return s
 
 
+def codex_config_dir(home):
+    return os.path.expanduser(os.environ.get("CODEX_HOME") or os.path.join(home, ".codex"))
+
+
+def claude_config_dir(home):
+    override = os.environ.get("CLAUDE_CONFIG_DIR")
+    if override:
+        return os.path.expanduser(override)
+    default = os.path.join(home, ".claude")
+    alternate = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.join(home, ".config"), "claude")
+    return default if os.path.isdir(default) or not os.path.isdir(alternate) else alternate
+
+
 def find_versioned_db(directory, stem):
     """Select the latest numbered local database if this Codex build has one."""
     candidates = []
@@ -295,8 +308,8 @@ def collect_codex(home, year, daily, hourly, candidate_prompts):
         "daily_events": collections.defaultdict(list),
         "daily_counts": collections.defaultdict(collections.Counter),
     }
-    codex_dir = os.path.join(home, ".codex")
-    db_path = find_versioned_db(codex_dir, "state")
+    codex_home = codex_config_dir(home)
+    db_path = find_versioned_db(codex_home, "state")
 
     y_start = int(datetime.datetime(year, 1, 1).timestamp())
     y_end = int(datetime.datetime(year + 1, 1, 1).timestamp())
@@ -309,86 +322,203 @@ def collect_codex(home, year, daily, hourly, candidate_prompts):
     sub_tok = collections.Counter()
     marathons = []
 
-    try:
-        conn = open_ro_sqlite(db_path)
-        cols = {r[1] for r in conn.execute("PRAGMA table_info(threads)").fetchall()}
-        select_cols = [
-            "id", "created_at", "tokens_used", "title", "cwd", "source",
-            "model" if "model" in cols else "NULL as model",
-            "reasoning_effort" if "reasoning_effort" in cols else "NULL as reasoning_effort",
-            "agent_nickname" if "agent_nickname" in cols else "NULL as agent_nickname",
-        ]
-        rows = conn.execute(
-            f"SELECT {', '.join(select_cols)} FROM threads WHERE created_at >= ? AND created_at < ?",
-            (y_start, y_end),
-        ).fetchall()
-        for row in rows:
-            tid, created_at, tok, title, cwd, source, raw_model, effort, nickname = row
-            tok = int(tok or 0)
-            dt = ts_to_dt(created_at)
-            if not dt or dt.year != year:
-                continue
-            dkey = dt.strftime("%Y-%m-%d")
-            hourly[dt.hour] += 1
-            src = (source or "").lower()
-            is_guardian = "guardian" in src or (raw_model or "").lower() == "codex-auto-review"
-            is_sub = ("subagent" in src or bool(nickname)) and not is_guardian
-            day_counts = out["daily_counts"][dkey]
-            day_counts["tokens"] += tok
-            day_counts["reviews" if is_guardian else "subagents" if is_sub else "direct"] += 1
-
-            out["tokens_total"] += tok
-            if is_guardian:
-                out["guardian_threads"] += 1
-                out["tokens_guardian"] += tok
-            elif is_sub:
-                out["subagent_threads"] += 1
-                out["tokens_subagent"] += tok
-                if nickname:
-                    sub_runs[nickname] += 1
-                    sub_tok[nickname] += tok
+    if os.path.exists(db_path):
+        try:
+            conn = open_ro_sqlite(db_path)
+            tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+            if "threads" in tables:
+                cols = {r[1] for r in conn.execute("PRAGMA table_info(threads)").fetchall()}
+                select_cols = [
+                    "id", "created_at",
+                    "tokens_used" if "tokens_used" in cols else "0 as tokens_used",
+                    "title" if "title" in cols else "NULL as title",
+                    "cwd" if "cwd" in cols else "NULL as cwd",
+                    "source" if "source" in cols else "NULL as source",
+                    "model" if "model" in cols else "NULL as model",
+                    "reasoning_effort" if "reasoning_effort" in cols else "NULL as reasoning_effort",
+                    "agent_nickname" if "agent_nickname" in cols else "NULL as agent_nickname",
+                ]
+                rows = conn.execute(
+                    f"SELECT {', '.join(select_cols)} FROM threads WHERE created_at >= ? AND created_at < ?",
+                    (y_start, y_end),
+                ).fetchall()
             else:
+                rows = []
+            for row in rows:
+                tid, created_at, tok, title, cwd, source, raw_model, effort, nickname = row
+                tok = int(tok or 0)
+                dt = ts_to_dt(created_at)
+                if not dt or dt.year != year:
+                    continue
+                dkey = dt.strftime("%Y-%m-%d")
+                hourly[dt.hour] += 1
+                src = (source or "").lower()
+                is_guardian = "guardian" in src or (raw_model or "").lower() == "codex-auto-review"
+                is_sub = ("subagent" in src or bool(nickname)) and not is_guardian
+                day_counts = out["daily_counts"][dkey]
+                day_counts["tokens"] += tok
+                day_counts["reviews" if is_guardian else "subagents" if is_sub else "direct"] += 1
+
+                out["tokens_total"] += tok
+                if is_guardian:
+                    out["guardian_threads"] += 1
+                    out["tokens_guardian"] += tok
+                elif is_sub:
+                    out["subagent_threads"] += 1
+                    out["tokens_subagent"] += tok
+                    if nickname:
+                        sub_runs[nickname] += 1
+                        sub_tok[nickname] += tok
+                else:
+                    out["main_threads"] += 1
+                    out["tokens_main"] += tok
+                    daily[dkey]["cx"] += 1
+                    if 0 <= dt.hour <= 4:
+                        out["late_night_threads"] += 1
+
+                pub_model = format_public_model(raw_model)
+                c_usd, u_usd = estimate_codex_cost(pub_model or "default", tok)
+                out["api_cost_usd"] += c_usd
+                out["api_uncached_usd"] += u_usd
+
+                if pub_model and not is_guardian:
+                    model_tok[pub_model] += tok
+                    if not is_sub:
+                        model_threads[pub_model] += 1
+
+                if effort:
+                    ef = str(effort).strip().lower()
+                    effort_tok[ef] += tok
+                    effort_threads[ef] += 1
+
+                if not is_sub and not is_guardian:
+                    clean_t = clean_prompt_text(title or "")
+                    if clean_t:
+                        candidate_prompts.append((clean_t, dkey, "Codex"))
+                    if tok >= 50_000_000:
+                        repo = os.path.basename((cwd or "").rstrip("/")) or "Workspace"
+                        marathons.append({
+                            "title": clean_t[:78] or "Deep Codex session",
+                            "date": dkey,
+                            "tokens": tok,
+                            "model": pub_model or "Codex",
+                            "workstream": repo,
+                        })
+                    out["daily_events"][dkey].append((dt, "Codex", clean_t[:80] or "Codex session", tok))
+            conn.close()
+        except Exception:
+            pass
+
+    # Fallback: scan Codex JSONL sessions (sessions/**/*.jsonl, archived_sessions/*.jsonl) & history.jsonl
+    # for setups that don't use state_*.sqlite or have a different SQLite schema
+    if not (out["main_threads"] or out["subagent_threads"] or out["guardian_threads"]):
+        jsonl_files = (
+            glob.glob(os.path.join(codex_home, "sessions", "**", "*.jsonl"), recursive=True)
+            + glob.glob(os.path.join(codex_home, "archived_sessions", "**", "*.jsonl"), recursive=True)
+        )
+        seen_sessions = set()
+        for jf in jsonl_files:
+            sess_dt = None
+            sess_tok = 0
+            sess_model = None
+            sess_effort = None
+            sess_title = ""
+            sess_id = None
+            try:
+                with open(jf, "r", encoding="utf-8", errors="ignore") as f:
+                    for line in f:
+                        if not line.strip():
+                            continue
+                        try:
+                            ev = json.loads(line)
+                        except Exception:
+                            continue
+                        ts = ev.get("timestamp")
+                        dt = parse_iso(ts) if isinstance(ts, str) else ts_to_dt(ts)
+                        if dt and dt.year == year and sess_dt is None:
+                            sess_dt = dt
+                        payload = ev.get("payload") if isinstance(ev.get("payload"), dict) else {}
+                        etype = ev.get("type") or payload.get("type") or ""
+                        if etype in ("session_meta", "turn_context"):
+                            if etype == "session_meta":
+                                sess_id = payload.get("id") or sess_id
+                            m = payload.get("model") or ev.get("model")
+                            if m:
+                                sess_model = m
+                            ef = payload.get("effort") or payload.get("reasoning_effort")
+                            if ef:
+                                sess_effort = str(ef).strip().lower()
+                        elif etype == "event_msg" and payload.get("type") == "token_count":
+                            info = payload.get("info") or {}
+                            tot_u = info.get("total_token_usage") or {}
+                            t_val = int(tot_u.get("total_tokens") or 0)
+                            if t_val > sess_tok:
+                                sess_tok = t_val
+                        elif etype == "response_item" and payload.get("role") == "user":
+                            content = payload.get("content")
+                            if isinstance(content, list):
+                                for part in content:
+                                    if isinstance(part, dict) and part.get("text"):
+                                        cp = clean_prompt_text(part["text"])
+                                        if cp:
+                                            if not sess_title:
+                                                sess_title = cp
+                                            if sess_dt:
+                                                candidate_prompts.append((cp, sess_dt.strftime("%Y-%m-%d"), "Codex"))
+            except Exception:
+                continue
+            if sess_dt and sess_dt.year == year:
+                session_key = sess_id or os.path.basename(jf)
+                if session_key in seen_sessions:
+                    continue
+                seen_sessions.add(session_key)
+                dkey = sess_dt.strftime("%Y-%m-%d")
                 out["main_threads"] += 1
-                out["tokens_main"] += tok
+                out["tokens_total"] += sess_tok
+                out["tokens_main"] += sess_tok
                 daily[dkey]["cx"] += 1
-                if 0 <= dt.hour <= 4:
+                hourly[sess_dt.hour] += 1
+                if 0 <= sess_dt.hour <= 4:
                     out["late_night_threads"] += 1
-
-            pub_model = format_public_model(raw_model)
-            c_usd, u_usd = estimate_codex_cost(pub_model or "default", tok)
-            out["api_cost_usd"] += c_usd
-            out["api_uncached_usd"] += u_usd
-
-            if pub_model and not is_guardian:
-                model_tok[pub_model] += tok
-                if not is_sub:
+                pub_model = format_public_model(sess_model)
+                c_usd, u_usd = estimate_codex_cost(pub_model or "default", sess_tok)
+                out["api_cost_usd"] += c_usd
+                out["api_uncached_usd"] += u_usd
+                if pub_model:
+                    model_tok[pub_model] += sess_tok
                     model_threads[pub_model] += 1
+                if sess_effort:
+                    effort_tok[sess_effort] += sess_tok
+                    effort_threads[sess_effort] += 1
+                out["daily_counts"][dkey]["tokens"] += sess_tok
+                out["daily_counts"][dkey]["direct"] += 1
+                out["daily_events"][dkey].append((sess_dt, "Codex", sess_title[:80] or "Codex session", sess_tok))
 
-            if effort:
-                ef = str(effort).strip().lower()
-                effort_tok[ef] += tok
-                effort_threads[ef] += 1
+        # Also check codex history.jsonl for prompts if still empty
+        hist_jsonl = os.path.join(codex_home, "history.jsonl")
+        if os.path.exists(hist_jsonl):
+            try:
+                with open(hist_jsonl, "r", encoding="utf-8", errors="ignore") as f:
+                    for line in f:
+                        if not line.strip():
+                            continue
+                        try:
+                            obj = json.loads(line)
+                        except Exception:
+                            continue
+                        dt = ts_to_dt(obj.get("ts") or obj.get("timestamp"))
+                        if not dt or dt.year != year:
+                            continue
+                        dkey = dt.strftime("%Y-%m-%d")
+                        # History alone records prompts, not unique threads; do not inflate thread totals.
+                        cp = clean_prompt_text(obj.get("text") or obj.get("prompt") or "")
+                        if cp:
+                            candidate_prompts.append((cp, dkey, "Codex"))
+            except Exception:
+                pass
 
-            if not is_sub and not is_guardian and title:
-                clean_t = clean_prompt_text(title)
-                if clean_t:
-                    candidate_prompts.append((clean_t, dkey, "Codex"))
-                if tok >= 50_000_000:
-                    repo = os.path.basename((cwd or "").rstrip("/")) or "Workspace"
-                    marathons.append({
-                        "title": clean_t[:78] or "Deep Codex session",
-                        "date": dkey,
-                        "tokens": tok,
-                        "model": pub_model or "Codex",
-                        "workstream": repo,
-                    })
-                out["daily_events"][dkey].append((dt.strftime("%I:%M %p"), "Codex", clean_t[:80] or "Codex session", tok))
-        conn.close()
-    except Exception:
-        pass
-
-    # Optional runtime hours from thread_history_1.sqlite if present
-    hist_db = find_versioned_db(codex_dir, "thread_history")
+    # Optional runtime hours, independent of the state database.
+    hist_db = find_versioned_db(codex_home, "thread_history")
     if os.path.exists(hist_db):
         try:
             conn = open_ro_sqlite(hist_db)
@@ -471,7 +601,7 @@ def collect_claude(home, year, daily, hourly, candidate_prompts):
         "daily_tools": collections.Counter(),
         "monthly_sessions": collections.Counter(),
     }
-    claude_dir = os.path.join(home, ".claude")
+    claude_dir = claude_config_dir(home)
     if not os.path.isdir(claude_dir):
         return out
 
@@ -650,19 +780,26 @@ def collect_skills(home):
     skills = {}
     for root in [
         os.path.join(home, ".agents", "skills"),
-        os.path.join(home, ".claude", "skills"),
-        os.path.join(home, ".codex", "skills"),
-        os.path.join(home, ".codex", "plugins", "cache"),
+        os.path.join(claude_config_dir(home), "skills"),
+        os.path.join(codex_config_dir(home), "skills"),
     ]:
         if not os.path.isdir(root):
             continue
         for skill_md in sorted(glob.glob(os.path.join(root, "**", "SKILL.md"), recursive=True)):
             if not os.path.isfile(skill_md):
                 continue
+            if ".system" in os.path.relpath(skill_md, root).split(os.sep):
+                continue
             entry = os.path.basename(os.path.dirname(skill_md))
             desc = ""
             try:
-                txt = open(skill_md, "r", encoding="utf-8", errors="ignore").read(2500)
+                with open(skill_md, "r", encoding="utf-8", errors="ignore") as skill_file:
+                    txt = skill_file.read(2500)
+                frontmatter = re.match(r"\A---\s*\n(.*?)\n---(?:\n|$)", txt, re.S)
+                if frontmatter:
+                    name = re.search(r"^name:\s*([^\n]+)", frontmatter.group(1), re.M)
+                    if name:
+                        entry = name.group(1).strip().strip('"').strip("'") or entry
                 m = re.search(r"description:\s*(?:[|>]-?\s*\n((?:\s+.+\n)+)|(.+))", txt)
                 if m:
                     raw_d = m.group(1) or m.group(2) or ""
@@ -684,6 +821,16 @@ def collect_git(home, year, daily, author_hint=None, extra_dirs=None):
         os.path.join(home, "src"),
         os.path.join(home, "workspace"),
         os.path.join(home, "repos"),
+        os.path.join(home, "github"),
+        os.path.join(home, "work"),
+        os.path.join(home, "Documents", "GitHub"),
+        os.path.join(home, "Documents", "projects"),
+        os.path.join(home, "Developer"),
+        os.path.join(home, "Projects"),
+        os.path.join(home, "GitHub"),
+        os.path.join(home, "git"),
+        os.path.join(home, "source", "repos"),
+        os.path.join(home, "personal"),
     ]:
         if cand and os.path.isdir(cand) and cand not in roots:
             roots.append(cand)
@@ -1032,13 +1179,15 @@ def extract_all(home, year, user_name, extra_project_dirs=None):
     # Wildest day
     wd_iso = best_day[0]
     wd_counts = codex["daily_counts"][wd_iso]
-    wd_events = sorted(codex["daily_events"].get(wd_iso, []), key=lambda x: datetime.datetime.strptime(x[0], "%I:%M %p"))[:5]
+    largest_events = sorted(codex["daily_events"].get(wd_iso, []), key=lambda event: event[3], reverse=True)[:5]
+    wd_events = sorted(largest_events, key=lambda event: event[0])
+    wd_events = [(tm.strftime("%I:%M %p"), tool, title, tokens) for tm, tool, title, tokens in wd_events]
     wd_timeline = [
         {"time": tm, "tool": tl, "title": ttl or "Active build sprint", "detail": f"{tok/1e6:.1f}M tokens" if tok >= 1e6 else "Local agent session"}
         for tm, tl, ttl, tok in wd_events
     ] or [
         {"time": "All Day", "tool": "AI Stack", "title": f"Peak activity day on {wd_iso}", "detail": f"{daily[wd_iso]['cx']} Codex · {daily[wd_iso]['cl']} Claude · {daily[wd_iso]['gt']} git commits"}
-    ]
+    ] if best_day[1] else []
 
     peak_hour = hourly.most_common(1)[0][0] if hourly else 11
     headline = {

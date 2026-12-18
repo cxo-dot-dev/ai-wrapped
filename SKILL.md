@@ -32,14 +32,25 @@ If the user pasted a link to `SKILL.md` without cloning first, clone cleanly int
 git clone --depth 1 https://github.com/cxo-dot-dev/ai-wrapped.git ./ai-wrapped-2026
 ```
 
-### Step 2: Run the Deterministic Local Extractor (~5 seconds)
-Run the zero-dependency stdlib Python script to extract exact metrics and write `web/data/wrapped-2026.json` plus a local candidate quote pool (`/tmp/ai-wrapped-candidates.json`):
+### Step 2: Inspect This Machine's Setup & Run the Local Extractor
+**Important — every machine is set up differently!** Treat `scripts/extract.py` as a fast starting point, NOT the final source of truth. Different versions of Codex, Claude Code, Cursor, OS layouts, env vars, and repo folders store data in different places and schemas.
 
-```bash
-python3 scripts/extract.py --out web/data/wrapped-2026.json --candidates /tmp/ai-wrapped-candidates.json
-```
+1. **Quickly inspect what actually exists on disk (read-only):**
+   - Check env overrides (`CODEX_HOME`, `CLAUDE_CONFIG_DIR`, `XDG_DATA_HOME`, `XDG_CONFIG_HOME`) and inspect directories like `~/.codex`, `~/.claude`, `~/.cursor`, `~/.gemini`, and where the user actually keeps their git repos (e.g. `~/projects`, `~/code`, `~/dev`, `~/work`, `~/github`, `~/Documents`).
+   - Run the zero-dependency stdlib extractor:
+     ```bash
+     python3 scripts/extract.py --out web/data/wrapped-2026.json --candidates /tmp/ai-wrapped-candidates.json
+     ```
+     *(Optional flags: `--year 2026`, `--name "Display Name"`, `--projects-dir <dir>` — pass `--projects-dir` if their repos live elsewhere.)*
 
-*(Optional flags: `--year 2026`, `--name "Display Name"`, `--projects-dir ~/projects` if the user keeps Git repos in a custom directory.)*
+2. **Sanity-check the extracted numbers against what's actually on disk:**
+   - If a tool the user clearly uses (e.g., Codex, Claude Code, Cursor, or Git) came back `0` or suspiciously low compared to the files you saw on disk, **their local version or schema differs from `extract.py`'s defaults** — DO NOT just accept `0`!
+   - Inspect their actual local layout read-only and merge the real data into `web/data/wrapped-2026.json`:
+     - **Codex variations:** Different versions store data in `state_*.sqlite` (with varying table/column names — inspect via `PRAGMA table_info(...)` / `.tables`), `thread_history_*.sqlite`, `sessions/YYYY/MM/DD/*.jsonl`, `archived_sessions/*.jsonl`, `history.jsonl`, or a custom `$CODEX_HOME`.
+     - **Claude Code variations:** Check `$CLAUDE_CONFIG_DIR`, `~/.claude/projects/**/*.jsonl`, `~/.claude/history.jsonl`, `~/.config/claude`, or different JSONL usage field names.
+     - **Cursor variations:** Check `~/.cursor/ai-tracking/`, `~/.cursor/projects/`, and `~/Library/Application Support/Cursor/User/globalStorage/state.vscdb` (or Linux/Windows equivalents).
+     - **Git variations:** Check all folders where the user keeps repos and match both their `git config user.name` and `git config user.email` (or work + personal emails).
+   - Patch or extend `web/data/wrapped-2026.json` (and `/tmp/ai-wrapped-candidates.json`) with the real numbers you discovered so every tool they actually used is accurately represented.
 
 Inspect the available local project directories first. Pass `--projects-dir` for extra directories containing Git repositories, including organization subdirectories. Check that runtime and turn counts are plausible whenever a tool exposes timings, and that transcript activity appears in the daily heatmap even when a CLI history is missing. For example, some Codex versions use `thread_turns.duration_ms`, while others use a different schema. Cumulative runtime can include concurrent agents.
 
@@ -61,7 +72,7 @@ When you find real 2026 sessions in any of those tools:
 3. Add each detected tool into `ecosystem.tool_stack` and increment `headline.connected_tools` and `ecosystem.connected_tools_total`.
 4. Include any great secret-free candidate prompts from those tools when curating quotes in Step 3.
 
-After merging additional activity, recompute all dependent statistics together, including active days, streak dates, monthly totals, archetype traits, and the wildest day's activity score, counts and timeline. Obtain real per-day counts for the selected date; do not carry over a prior day's details or infer subagent/review counts. The extractor's default wildest-day score is a weighted activity heuristic (4 × direct Codex threads + Claude prompts + 2 × Cursor commits + 3 × Antigravity runs + 2 × Git commits). Adapt the inputs or scoring to available sources when it makes the story more meaningful, and set `wildest_day.score_explanation` to describe the calculation on the slide when it differs from the default.
+After merging additional activity, recompute all dependent statistics together, including active days, streak dates, monthly totals, archetype traits, and the wildest day's activity score, counts and timeline. Obtain real per-day counts for the selected date; do not carry over a prior day's details or infer subagent/review counts. The extractor's default wildest-day score is a weighted activity heuristic (4 × direct Codex threads + Claude prompts + 2 × Cursor commits + 3 × Antigravity runs + 2 × Git commits). Adapt the inputs or scoring to available sources when it makes the story more meaningful, and set `wildest_day.score_explanation` to describe the calculation on the slide when it differs from the default. Count personal skills from explicit skill directories; plugin/catalog caches do not establish installation. If plugin skills are useful, verify installed plugins separately and report them distinctly.
 
 ### Step 3: Curate the Comedy & Wildest Day Story (~15 seconds)
 Read `/tmp/ai-wrapped-candidates.json` (which contains only short candidate prompts and top-day activity summaries — never raw secrets). Using those real local receipts, polish **three fields** in `web/data/wrapped-2026.json`:

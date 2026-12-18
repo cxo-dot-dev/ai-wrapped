@@ -443,6 +443,7 @@ function renderRhythm(d) {
 
 function renderWildest(d) {
   const w = d.wildest_day;
+  if ((w.activity_score ?? d.rhythm.daily.find((day) => day.d === w.date)?.s) === 0) return `<div class="slide-content"><h2 class="hero-title">No activity recorded yet</h2><p>No peak day could be determined from the available local logs.</p></div>`;
   const [wy, wm, wd] = (w.date || "2026-12-04").split("-").map(Number);
   const dt = new Date(wy, (wm || 1) - 1, wd || 1);
   const dow = dt.toLocaleDateString("en-US", { weekday: "short" }).toUpperCase();
@@ -453,7 +454,7 @@ function renderWildest(d) {
   const day = d.rhythm.daily.find((item) => item.d === w.date) || {};
   const commits = w.git_commits ?? day.gt ?? 0;
   const claudePrompts = w.claude_prompts ?? day.cl ?? 0;
-  const scoreExplanation = w.score_explanation || `4 × direct Codex threads + Claude prompts + 2 × Cursor commits + 3 × Antigravity runs + 2 × Git commits${day.oc ? " + 4 × OpenCode sessions" : ""}`;
+  const scoreExplanation = w.score_explanation || `4 × direct Codex threads + Claude prompts + 2 × Cursor commits + 3 × Antigravity runs + 2 × Git commits`;
 
   const beats = (w.timeline || []).map((b) => `
     <div class="tl-item">

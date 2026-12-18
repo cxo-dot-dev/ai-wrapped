@@ -234,7 +234,7 @@ function drawArchitecturalSkyline(cv, t, pal, FL = 148, blueprint = false) {
   }
 }
 
-function drawMissionControlDiorama(cv, t, FL, C, pal) {
+function drawMissionControlDiorama(cv, t, FL, C, pal, opts = {}) {
   const PX = window.PX;
   const cx = 160;
 
@@ -256,8 +256,9 @@ function drawMissionControlDiorama(cv, t, FL, C, pal) {
   // Top glowing marquee header
   cv.rect(mx + 4, my + 4, 44, 11, C.org);
   cv.rect(mx + 4, my + 4, 44, 1, C.orgH);
-  const tokenLabelWidth = PX.textW("TOKENS", 1);
-  PX.drawPixText(cv, "TOKENS", mx + Math.round((52 - tokenLabelWidth) / 2), my + 7, C.paper, 1);
+  const tokLbl = String(opts.tokensLabel || "AI 26").toUpperCase().slice(0, 6);
+  const tw146 = PX.textW(tokLbl, 1);
+  PX.drawPixText(cv, tokLbl, mx + Math.round((52 - tw146) / 2), my + 7, C.paper, 1);
 
   // Glass token chamber with animated surging gold/orange bars
   cv.rect(mx + 6, my + 18, 40, 38, C.ink0);
@@ -339,7 +340,7 @@ function drawMissionControlDiorama(cv, t, FL, C, pal) {
   cv.rect(cx + 16, FL - 9, 4, 2, C.gld);
 }
 
-export function renderFleetScene(canvasEl, t = 0, variant = "command") {
+export function renderFleetScene(canvasEl, t = 0, variant = "command", opts = {}) {
   const PX = window.PX;
   if (!PX || !canvasEl) return;
   const cv = new PX.PxCanvas(canvasEl);
@@ -407,7 +408,7 @@ export function renderFleetScene(canvasEl, t = 0, variant = "command") {
   const useBlueprint = variant === "poster-indigo" || variant === "poster-paper";
 
   drawArchitecturalSkyline(cv, t, pal, FL, useBlueprint);
-  drawMissionControlDiorama(cv, t, FL, C, pal);
+  drawMissionControlDiorama(cv, t, FL, C, pal, opts);
 
   // Direction A pure flat CXO bots cleanly grounded on the Command Bridge
   const hop = Math.max(0, Math.round(Math.sin(t * 4.2) * 5));
@@ -441,7 +442,7 @@ export function renderFleetScene(canvasEl, t = 0, variant = "command") {
 // MODULAR 16-BIT SPOT VIGNETTES FOR INDIVIDUAL SHAREABLE SLIDE PNGs
 // Native 320x180 pixel art cropped or framed with exact integer nearest-neighbor scaling
 // =========================================================================
-export function renderSlideVignette(canvasEl, kind = "compute", themeKey = "ink") {
+export function renderSlideVignette(canvasEl, kind = "compute", themeKey = "ink", opts = {}) {
   const PX = window.PX;
   if (!PX || !canvasEl) return;
   const cv = new PX.PxCanvas(canvasEl);
@@ -484,8 +485,9 @@ export function renderSlideVignette(canvasEl, kind = "compute", themeKey = "ink"
     cv.rect(mx, my, 64, 92, C.ink2);
     cv.strokeRect(mx, my, 64, 92, isPaper || isGold ? C.ink : C.paper);
     cv.rect(mx + 5, my + 5, 54, 15, C.org);
-    const tw = PX.textW("11.6X ROI", 1);
-    PX.drawPixText(cv, "11.6X ROI", mx + Math.round((64 - tw) / 2), my + 10, C.paper, 1);
+    const roiLbl = String(opts.roiLabel || "ROI MAX").toUpperCase().slice(0, 8);
+    const tw = PX.textW(roiLbl, 1);
+    PX.drawPixText(cv, roiLbl, mx + Math.round((64 - tw) / 2), my + 10, C.paper, 1);
 
     cv.rect(mx + 8, my + 26, 48, 56, C.ink0);
     cv.strokeRect(mx + 8, my + 26, 48, 56, C.ink5);
@@ -517,8 +519,9 @@ export function renderSlideVignette(canvasEl, kind = "compute", themeKey = "ink"
     cv.rect(tx, ty, 92, 94, C.ink2);
     cv.strokeRect(tx, ty, 92, 94, C.paper);
     cv.rect(tx + 6, ty + 6, 80, 20, C.org);
-    const tw = PX.textW("TOKENS", 2);
-    PX.drawPixText(cv, "TOKENS", tx + Math.round((92 - tw) / 2), ty + 11, C.paper, 2);
+    const tokLbl = String(opts.tokensLabel || "COMPUTE").toUpperCase().slice(0, 6);
+    const tw = PX.textW(tokLbl, 2);
+    PX.drawPixText(cv, tokLbl, tx + Math.round((92 - tw) / 2), ty + 11, C.paper, 2);
 
     // Blade rows with glowing status bars
     for (let r = 0; r < 5; r++) {
