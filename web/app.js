@@ -11,6 +11,7 @@ import {
 } from "./export.js";
 import { renderFleetScene, playPixelTransition, spawnEmojiEffect } from "./px-scenes.js";
 import { invaderCells, invaderInk } from "./invader.js";
+import { getSlideCopy, getSceneOpts } from "./copy-variants.js";
 
 const INVADER_COLORS_LIGHT = {
   red: "#FF3707",
@@ -298,11 +299,12 @@ function renderCover(d) {
 
 function renderCompute(d) {
   const h = d.headline;
+  const copy = getSlideCopy(d);
   return `
     <div class="slide-content">
       <div>
         <div class="kicker"><span class="kicker-pill">01 // SCALE 💻🔥</span><span>YOUR YEAR IN COMPUTE</span></div>
-        <h2 class="hero-title">Your MacBook fan deserves <span class="accent-gold">hazard pay</span>.</h2>
+        <h2 class="hero-title">${escapeHtml(copy.compute_headline)}</h2>
       </div>
       <div>
         <div class="mega-num accent-gold">${fmtTokens(h.total_tokens)}</div>
@@ -333,6 +335,7 @@ function renderCompute(d) {
 
 function renderCost(d) {
   const c = d.market_cost;
+  const copy = getSlideCopy(d);
   const cxPct = Math.round((c.codex_usd / Math.max(c.total_usd, 1)) * 100);
   const clPct = c.total_usd ? 100 - cxPct : 0;
 
@@ -340,7 +343,7 @@ function renderCost(d) {
     <div class="slide-content">
       <div>
         <div class="kicker"><span class="kicker-pill">02 // THE TAB YOU DIDN’T PAY 💸</span><span>MARKET API VALUE</span></div>
-        <h2 class="hero-title">Two AI labs’ CFOs just woke up in a <em>cold sweat</em>.</h2>
+        <h2 class="hero-title">${escapeHtml(copy.cost_headline)}</h2>
       </div>
 
       <div>
@@ -410,7 +413,7 @@ function renderRhythm(d) {
     <div class="slide-content">
       <div>
         <div class="kicker"><span class="kicker-pill">03 // CADENCE</span><span>ALWAYS ON</span></div>
-        <h2 class="hero-title">Active <span class="accent-red">${h.active_days} of ${d.meta.days_elapsed}</span> days. Only <em>${d.meta.days_elapsed - h.active_days} days off</em> — were you in the woods?</h2>
+        <h2 class="hero-title">Active <span class="accent-red">${h.active_days} of ${d.meta.days_elapsed}</span> days. <em>${escapeHtml(getSlideCopy(d).rhythm_headline)}</em></h2>
       </div>
 
       <div class="heatmap-wrap">
@@ -538,7 +541,7 @@ function renderEras(d) {
     <div class="slide-content">
       <div>
         <div class="kicker"><span class="kicker-pill">05 // YOUR 2026 ERAS</span><span>MULTI-TOOL EVOLUTION</span></div>
-        <h2 class="hero-title">Loyalty is overrated — your <em>tool activity evolved</em>.</h2>
+        <h2 class="hero-title">${escapeHtml(getSlideCopy(d).eras_headline)}</h2>
       </div>
 
       <div>
@@ -670,9 +673,9 @@ function renderDelegation(d) {
   return `
     <div class="slide-content">
       <div>
-        <div class="kicker"><span class="kicker-pill">08 // THE DELEGATION FLIP</span><span>MIDDLE MANAGEMENT FOR ROBOTS</span></div>
+        <div class="kicker"><span class="kicker-pill">08 // THE DELEGATION FLIP</span><span>AGENT LEVERAGE</span></div>
         <h2 class="hero-title"><span class="accent-mint">${h.delegation_token_pct}%</span> of your Codex compute ran inside <em>subagents &amp; reviewers</em>.</h2>
-        <p class="hero-sub">You stopped doing the work and started managing a middle-management layer of AI agents who manage other AI agents.</p>
+        <p class="hero-sub">${escapeHtml(getSlideCopy(d).delegation_headline)}</p>
       </div>
 
       <div class="grid-3">
@@ -792,7 +795,7 @@ function renderWorkstreams(d) {
   return `
     <div class="slide-content">
       <div>
-        <div class="kicker"><span class="kicker-pill">10 // TOP ALBUMS &amp; MARATHONS</span><span>WHERE YOUR BRAIN LIVED</span></div>
+        <div class="kicker"><span class="kicker-pill">10 // TOP ALBUMS &amp; MARATHONS</span><span>${escapeHtml(getSlideCopy(d).workstreams_headline.toUpperCase())}</span></div>
         <h2 class="hero-title">Most commits shipped in <em>${escapeHtml(ws[0] ? displayRepo(ws[0].name) : "your repositories")}</em>${ws[1] ? ` &amp; <em>${escapeHtml(displayRepo(ws[1].name))}</em>` : ""}.</h2>
       </div>
 
@@ -1158,10 +1161,11 @@ function startPxLoop(canvasId, variant) {
   const el = document.getElementById(canvasId);
   if (!el || !window.PX) return;
   const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const sceneOpts = getSceneOpts(state.data);
   const t0 = performance.now();
   function loop(now) {
     const t = reduced ? 1.2 : (now - t0) / 1000;
-    renderFleetScene(el, t, variant);
+    renderFleetScene(el, t, variant, sceneOpts);
     if (!reduced) state.animRaf = requestAnimationFrame(loop);
   }
   state.animRaf = requestAnimationFrame(loop);

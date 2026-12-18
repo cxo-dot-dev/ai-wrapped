@@ -10,6 +10,7 @@ import { ecosystemLanes } from "./ecosystem.js";
 import { renderFleetScene, renderSlideVignette } from "./px-scenes.js";
 import { invaderCells, invaderInk } from "./invader.js";
 import { preloadBrandLogos, drawBrandTile, providerToBrandKey, matchToolKey } from "./logo-canvas.js";
+import { getSlideCopy, getSceneOpts } from "./copy-variants.js";
 
 const W = 600;
 const H = 1600;
@@ -433,10 +434,8 @@ export async function renderTallSlide(canvas, slideId, d, { themeKey = "auto", p
   const h = d.headline || {};
   const userName = privacy ? "Builder" : (d.meta?.user || "Your");
   if (document.fonts && document.fonts.ready) await document.fonts.ready;
-  const sceneOpts = {
-    tokensLabel: fmtTokens(h.total_tokens).toUpperCase(),
-    roiLabel: `${d.market_cost?.roi_multiplier ?? 0}X ROI`,
-  };
+  const copy = getSlideCopy(d);
+  const sceneOpts = getSceneOpts(d);
   const [logo, logos] = await Promise.all([
     loadLogo(t.logoVariant),
     preloadBrandLogos(),
@@ -493,7 +492,7 @@ export async function renderTallSlide(canvas, slideId, d, { themeKey = "auto", p
     ], PAD, 886, CW, 138, 16, t);
 
   } else if (slideId === "compute") {
-    drawHeadline(ctx, "Your MacBook deserves *hazard pay.*", PAD, 152, CW, 52, t.fg, "#E7A92C", 3);
+    drawHeadline(ctx, copy.compute_headline, PAD, 152, CW, 50, t.fg, "#E7A92C", 3);
 
     // CENTER HERO NUMBER
     drawCard(ctx, PAD, 340, CW, 240, t, { fill: "#1B1B18", border: "#FAFAF8", topBar: "#E7A92C" });
@@ -519,7 +518,7 @@ export async function renderTallSlide(canvas, slideId, d, { themeKey = "auto", p
 
   } else if (slideId === "cost") {
     const c = d.market_cost;
-    drawHeadline(ctx, "Two AI labs’ CFOs just woke up in a *cold sweat.*", PAD, 150, CW, 48, t.fg, "#1B1B18", 3);
+    drawHeadline(ctx, copy.cost_headline, PAD, 150, CW, 46, t.fg, "#1B1B18", 3);
 
     // CENTER BILL HERO
     drawCard(ctx, PAD, 336, CW, 250, t, { fill: "#1B1B18", border: "#1B1B18", topBar: "#FF3707" });
@@ -663,8 +662,8 @@ export async function renderTallSlide(canvas, slideId, d, { themeKey = "auto", p
       ctx.fillText(it.v, bx + 12, 400);
     });
 
-    // CENTER BAND: Iconic Red Pixel Lambo zooming past DISK 99%!
-    drawPixelBox(ctx, makeVignette("wildest", "gold"), PAD, 454, CW, 298, t, true, 0.72);
+    // CENTER BAND: Unique 16-bit Peak-Day Vignette
+    drawPixelBox(ctx, makeVignette("wildest", "gold", sceneOpts), PAD, 454, CW, 298, t, true, 0.72);
 
     // Chronological Timeline Stack
     let ty = 786;
@@ -683,7 +682,7 @@ export async function renderTallSlide(canvas, slideId, d, { themeKey = "auto", p
     });
 
   } else if (slideId === "eras") {
-    drawHeadline(ctx, "Loyalty is overrated — *three distinct eras.*", PAD, 150, CW, 48, t.fg, "#E7A92C", 3);
+    drawHeadline(ctx, copy.eras_headline, PAD, 150, CW, 46, t.fg, "#E7A92C", 3);
 
     // Legend
     const leg = [["Claude Code", "#FF3707"], ["Cursor", "#3AAF94"], ["Codex", "#E7A92C"], ["Antigravity", "#F744BD"]];
@@ -776,7 +775,7 @@ export async function renderTallSlide(canvas, slideId, d, { themeKey = "auto", p
     const highTok = list.filter((x) => ["ultra", "persistent", "xhigh", "high"].includes(x.effort)).reduce((a, b) => a + b.tokens, 0);
     const pct = ((100 * highTok) / total).toFixed(1);
 
-    drawHeadline(ctx, "You never told a model to *keep it quick.*", PAD, 150, CW, 48, t.fg, "#E7A92C", 3);
+    drawHeadline(ctx, copy.effort_headline, PAD, 150, CW, 46, t.fg, "#E7A92C", 3);
 
     drawCard(ctx, PAD, 336, CW, 210, t, { fill: "#1B1B18", border: "#FAFAF8", topBar: "#E7A92C" });
     ctx.fillStyle = "#E7A92C";
@@ -814,7 +813,7 @@ export async function renderTallSlide(canvas, slideId, d, { themeKey = "auto", p
 
   } else if (slideId === "delegation") {
     const cx = d.codex;
-    drawHeadline(ctx, "Middle management *for robots.*", PAD, 152, CW, 54, t.fg, "#CFD0A2", 2);
+    drawHeadline(ctx, copy.delegation_headline, PAD, 152, CW, 46, t.fg, "#CFD0A2", 3);
 
     drawCard(ctx, PAD, 310, CW, 240, t, { topBar: "#FF3707" });
     ctx.fillStyle = "#FF3707";
@@ -824,7 +823,7 @@ export async function renderTallSlide(canvas, slideId, d, { themeKey = "auto", p
     ctx.font = '500 19px "Space Grotesk", sans-serif';
     wrapText(ctx, "Of your Codex compute ran inside subagents & automated Guardian reviewers.", PAD + 22, 486, CW - 44, 26, 2);
 
-    drawPixelBox(ctx, makeVignette("delegation", "ink"), PAD, 584, CW, 298, t, true, 0.72);
+    drawPixelBox(ctx, makeVignette("delegation", "ink", sceneOpts), PAD, 584, CW, 298, t, true, 0.72);
 
     drawStatStack(ctx, [
       { label: "Direct Sessions", val: fmtInt(h.total_sessions_direct), note: "Conversations initiated directly across all agents" },
@@ -842,7 +841,7 @@ export async function renderTallSlide(canvas, slideId, d, { themeKey = "auto", p
       { badge: "🧠 HEAVIEST THINKER", item: topSpend[0] || topLead },
       { badge: "⚡ MOST RELIABLE CO-PILOT", item: topRuns[1] || topRuns[0] || topLead },
     ];
-    drawHeadline(ctx, `*${topLead.name}* burned ${fmtTokens(topLead.tokens)} tokens overthinking things.`, PAD, 146, CW, 44, t.fg, "#FF3707", 3);
+    drawHeadline(ctx, copy.crew_punchline, PAD, 146, CW, 42, t.fg, "#FF3707", 3);
 
     // 3 Podium Cards with BIG deterministic pixel-invader bots!
     let py = 330;
@@ -882,7 +881,7 @@ export async function renderTallSlide(canvas, slideId, d, { themeKey = "auto", p
     });
 
   } else if (slideId === "workstreams") {
-    drawHeadline(ctx, "Where your brain *actually lived.*", PAD, 150, CW, 50, t.fg, "#E7A92C", 2);
+    drawHeadline(ctx, copy.workstreams_headline, PAD, 150, CW, 48, t.fg, "#E7A92C", 2);
 
     ctx.fillStyle = "#E7A92C";
     ctx.font = '700 13px "JetBrains Mono", monospace';
@@ -1004,7 +1003,7 @@ export async function renderTallSlide(canvas, slideId, d, { themeKey = "auto", p
 
     let qy = 650;
     if (cfg.vig) {
-      drawPixelBox(ctx, makeVignette(cfg.vig, cfg.th), PAD, 646, CW, 240, t, true, 0.72);
+      drawPixelBox(ctx, makeVignette(cfg.vig, cfg.th, sceneOpts), PAD, 646, CW, 240, t, true, 0.72);
       qy = 914;
     }
 
@@ -1233,7 +1232,7 @@ export async function renderTallSlide(canvas, slideId, d, { themeKey = "auto", p
     drawHeadline(ctx, "Your turn. *Drop the receipts.*", PAD, 152, CW, 52, t.fg, "#E7A92C", 2);
 
     // Sunlit 16-bit Victory Parade
-    drawPixelBox(ctx, makeScene("parade"), PAD, 316, CW, 300, t, true, 0.78);
+    drawPixelBox(ctx, makeScene("parade", sceneOpts), PAD, 316, CW, 300, t, true, 0.78);
 
     // Center Billboard CTA
     drawCard(ctx, PAD, 650, CW, 310, t, { fill: "#1B1B18", border: "#FAFAF8", shadow: "#0A0A08", off: 8, topBar: "#FF3707" });

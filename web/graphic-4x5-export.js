@@ -8,6 +8,7 @@ import { ecosystemTools } from "./ecosystem.js";
 import { renderFleetScene, renderSlideVignette } from "./px-scenes.js";
 import { invaderCells, invaderInk } from "./invader.js";
 import { preloadBrandLogos, drawBrandTile, providerToBrandKey, matchToolKey } from "./logo-canvas.js";
+import { getSlideCopy, getSceneOpts } from "./copy-variants.js";
 
 const W = 1080;
 const H = 1350;
@@ -283,12 +284,9 @@ export async function renderGraphic4x5(canvas, slideId, d, { themeKey = "auto", 
   const h = d.headline || {};
   const year = d.meta?.year || 2026;
   const userName = privacy ? "Builder" : (d.meta?.user || "Your");
-  const archTitle = (d.archetype?.title || "THE FLEET COMMANDER").toUpperCase();
-
-  const sceneOpts = {
-    tokensLabel: fmtTokens(h.total_tokens, true).toUpperCase(),
-    roiLabel: `${d.market_cost?.roi_multiplier ?? 0}X ROI`,
-  };
+  const archTitle = (d.archetype?.title || "THE POLYGLOT BUILDER").toUpperCase();
+  const copy = getSlideCopy(d);
+  const sceneOpts = getSceneOpts(d);
 
   const [cxoLogo, logos] = await Promise.all([loadCxoLogo(p.logo), preloadBrandLogos()]);
   drawPosterGround(ctx, p);
@@ -338,7 +336,7 @@ export async function renderGraphic4x5(canvas, slideId, d, { themeKey = "auto", 
   // 02 COMPUTE — Giant Agent Hours + Compute Rack + Codex/Claude Logos
   // ------------------------------------------------------------------
   } else if (slideId === "compute") {
-    drawSafeHeader(ctx, p, idx, total, "COMPUTE SCALE // HAZARD PAY");
+    drawSafeHeader(ctx, p, idx, total, `COMPUTE SCALE // ${year}`);
 
     const hrs = fmtInt(h.agent_runtime_hours);
     ctx.fillStyle = p.isLight ? "#1B1B18" : "#E7A92C";
@@ -354,15 +352,15 @@ export async function renderGraphic4x5(canvas, slideId, d, { themeKey = "auto", 
     ctx.fillText(`= ${h.agent_runtime_days || 0} FULL 24H DAYS`, M + hrsW, 318);
 
     ctx.fillStyle = p.fg;
-    ctx.font = 'italic 400 64px "Instrument Serif", Georgia, serif';
-    ctx.fillText("Your MacBook deserves hazard pay.", M, 404);
+    ctx.font = 'italic 400 58px "Instrument Serif", Georgia, serif';
+    ctx.fillText(fitText(ctx, copy.compute_headline, CW), M, 404);
 
     drawPixelFrame(ctx, makeVig("compute", resolvedTheme, sceneOpts), M, 450, CW, 464, p, { borderCol: p.isLight ? "#1B1B18" : "#FAFAF8", shadowOff: 14 });
 
     const splitY = 964, splitH = 112;
-    const tot = h.total_tokens || 0;
-    const codexRatio = tot ? (h.codex_tokens || 0) / tot : 0;
-    const claudeRatio = tot ? (h.claude_tokens || 0) / tot : 0;
+    const splitTot = (h.codex_tokens || 0) + (h.claude_tokens || 0);
+    const codexRatio = splitTot ? (h.codex_tokens || 0) / splitTot : 0;
+    const claudeRatio = splitTot ? (h.claude_tokens || 0) / splitTot : 0;
     const codexShare = Math.round(codexRatio * 100);
     const claudeShare = Math.round(claudeRatio * 100);
     const leftW = Math.round(CW * codexRatio);
@@ -417,9 +415,8 @@ export async function renderGraphic4x5(canvas, slideId, d, { themeKey = "auto", 
     });
 
     ctx.fillStyle = p.fg;
-    ctx.font = 'italic 400 62px "Instrument Serif", Georgia, serif';
-    ctx.fillText("Two AI labs’ CFOs just woke up", M, 420);
-    ctx.fillText("in a cold sweat.", M, 482);
+    ctx.font = 'italic 400 56px "Instrument Serif", Georgia, serif';
+    wrapPosterText(ctx, copy.cost_headline, M, 420, CW - 260, 62, 2);
 
     drawPixelFrame(ctx, makeVig("coins", resolvedTheme, sceneOpts), M, 524, CW, 482, p, { borderCol: p.isLight ? "#1B1B18" : "#FAFAF8", shadowOff: 14 });
 
@@ -459,8 +456,8 @@ export async function renderGraphic4x5(canvas, slideId, d, { themeKey = "auto", 
     ctx.fillText(`/ ${daysEl} DAYS`, M + aw + 18, 346);
 
     ctx.fillStyle = p.isLight ? "#1B1B18" : "#E7A92C";
-    ctx.font = 'italic 400 66px "Instrument Serif", Georgia, serif';
-    ctx.fillText(daysOff <= 60 ? `Only ${daysOff} days off. Were you in the woods?` : `${h.active_days_pct || 0}% of ${year} spent building.`, M, 434);
+    ctx.font = 'italic 400 58px "Instrument Serif", Georgia, serif';
+    ctx.fillText(fitText(ctx, copy.rhythm_headline, CW), M, 434);
 
     const hmX = M, hmY = 486, hmW = CW, hmH = 526;
     ctx.fillStyle = p.shadow;
@@ -554,7 +551,7 @@ export async function renderGraphic4x5(canvas, slideId, d, { themeKey = "auto", 
       bx += 210;
     });
 
-    drawPixelFrame(ctx, makeVig("wildest", resolvedTheme), M, 440, CW, 520, p, { borderCol: p.isLight ? "#1B1B18" : "#FAFAF8", shadowOff: 14 });
+    drawPixelFrame(ctx, makeVig("wildest", resolvedTheme, sceneOpts), M, 440, CW, 520, p, { borderCol: p.isLight ? "#1B1B18" : "#FAFAF8", shadowOff: 14 });
 
     const rawBeats = (w.timeline || []).slice(0, 3);
     const beatStyles = [
@@ -598,8 +595,8 @@ export async function renderGraphic4x5(canvas, slideId, d, { themeKey = "auto", 
     drawSafeHeader(ctx, p, idx, total, `${year} IN MOTION // TOOL ERAS`);
 
     ctx.fillStyle = p.fg;
-    ctx.font = '700 72px "Space Grotesk", sans-serif';
-    ctx.fillText("Loyalty is overrated.", M, 224);
+    ctx.font = '700 64px "Space Grotesk", sans-serif';
+    ctx.fillText(fitText(ctx, copy.eras_headline, CW), M, 224);
     ctx.fillStyle = p.isLight ? "#FF3707" : "#E7A92C";
     ctx.font = 'italic 400 84px "Instrument Serif", Georgia, serif';
     ctx.fillText("How your stack evolved.", M, 312);
@@ -819,8 +816,8 @@ export async function renderGraphic4x5(canvas, slideId, d, { themeKey = "auto", 
     });
 
     ctx.fillStyle = p.fg;
-    ctx.font = 'italic 400 46px "Instrument Serif", Georgia, serif';
-    ctx.fillText("You made them write a PhD thesis for every button.", M, 1168);
+    ctx.font = 'italic 400 44px "Instrument Serif", Georgia, serif';
+    ctx.fillText(fitText(ctx, copy.effort_punchline, CW), M, 1168);
 
   // ------------------------------------------------------------------
   // 09 DELEGATION — Dynamic Delegation % + 16-Bit Robot Dispatch Tower
@@ -833,10 +830,10 @@ export async function renderGraphic4x5(canvas, slideId, d, { themeKey = "auto", 
     ctx.fillText(`${h.delegation_token_pct || 0}%`, M - 12, 356);
 
     ctx.fillStyle = p.fg;
-    ctx.font = 'italic 400 72px "Instrument Serif", Georgia, serif';
-    ctx.fillText("Middle management for robots.", M, 434);
+    ctx.font = 'italic 400 56px "Instrument Serif", Georgia, serif';
+    ctx.fillText(fitText(ctx, copy.delegation_headline, CW), M, 434);
 
-    drawPixelFrame(ctx, makeVig("delegation", resolvedTheme), M, 480, CW, 464, p, { borderCol: p.isLight ? "#1B1B18" : "#E7A92C", shadowOff: 14 });
+    drawPixelFrame(ctx, makeVig("delegation", resolvedTheme, sceneOpts), M, 480, CW, 464, p, { borderCol: p.isLight ? "#1B1B18" : "#E7A92C", shadowOff: 14 });
 
     const bY = 988, bH = 186;
     const w1 = 310, w2 = CW - w1 - 18;
@@ -878,7 +875,7 @@ export async function renderGraphic4x5(canvas, slideId, d, { themeKey = "auto", 
   // 10 CREW — Dynamic Named Subagents Pop-Art Pixel Invader Triptych
   // ------------------------------------------------------------------
   } else if (slideId === "crew") {
-    drawSafeHeader(ctx, p, idx, total, "MIDDLE MANAGEMENT FOR ROBOTS");
+    drawSafeHeader(ctx, p, idx, total, "YOUR AGENT ROSTER // SUBAGENT CAST");
 
     const cx = d.codex || {};
     const uniq = cx.subagent_unique_names || (cx.subagent_cast || []).length || 0;
@@ -946,20 +943,20 @@ export async function renderGraphic4x5(canvas, slideId, d, { themeKey = "auto", 
 
     ctx.fillStyle = p.fg;
     ctx.font = 'italic 400 40px "Instrument Serif", Georgia, serif';
-    ctx.fillText(fitText(ctx, `${top1.name} burned ${fmtTokens(top1.tokens)} tokens overthinking things. Classic ${top1.name}.`, CW), M, 1146);
+    ctx.fillText(fitText(ctx, copy.crew_punchline, CW), M, 1146);
 
   // ------------------------------------------------------------------
   // 11 WORKSTREAMS — Dynamic Brand-Badged Project Monoliths
   // ------------------------------------------------------------------
   } else if (slideId === "workstreams") {
-    drawSafeHeader(ctx, p, idx, total, "TOP WORKSTREAMS // WHERE YOU LIVED");
+    drawSafeHeader(ctx, p, idx, total, "TOP WORKSTREAMS // FOCUS");
 
     ctx.fillStyle = p.fg;
-    ctx.font = '700 76px "Space Grotesk", sans-serif';
-    ctx.fillText("Where your brain", M, 232);
+    ctx.font = '700 68px "Space Grotesk", sans-serif';
+    ctx.fillText("Top workstreams:", M, 232);
     ctx.fillStyle = p.isLight ? "#FF3707" : "#E7A92C";
-    ctx.font = 'italic 400 96px "Instrument Serif", Georgia, serif';
-    ctx.fillText("actually lived.", M, 326);
+    ctx.font = 'italic 400 84px "Instrument Serif", Georgia, serif';
+    ctx.fillText(fitText(ctx, copy.workstreams_headline, CW), M, 326);
 
     const wsList = (d.workstreams || []).slice(0, 5);
     const maxW = Math.max(...wsList.map((w) => w.git_commits || 1), 1);
@@ -1068,8 +1065,8 @@ export async function renderGraphic4x5(canvas, slideId, d, { themeKey = "auto", 
     ctx.fillText(`${l.caps_yells || 0} ALL-CAPS  ·  ${l.exclaim_bursts || 0} HYPE !!!`, rx + 28, boxY + 398);
 
     ctx.fillStyle = p.fg;
-    ctx.font = '700 58px "Space Grotesk", sans-serif';
-    ctx.fillText("Direct. Crisp. Zero fluff.", M, 706);
+    ctx.font = '700 50px "Space Grotesk", sans-serif';
+    ctx.fillText(fitText(ctx, copy.linguistics_headline, CW), M, 706);
 
     const rawVerbs = (l.top_verbs || []).slice(0, 5).map((v) => `${(v.verb || "").toUpperCase()} · ${v.count}`);
     const rawCmds = (privacy ? [] : d.claude?.slash_commands || []).slice(0, 3).map((c) => (c.cmd || "").toUpperCase());
@@ -1134,7 +1131,7 @@ export async function renderGraphic4x5(canvas, slideId, d, { themeKey = "auto", 
     ctx.font = `700 ${qSize}px "Space Grotesk", sans-serif`;
     wrapPosterText(ctx, `“${heroQ}”`, M + 32, 304, CW - 64, Math.round(qSize * 1.18), 4);
 
-    drawPixelFrame(ctx, makeVig(isSpicy ? "spicy" : "joy", resolvedTheme), M, 608, CW, 344, p, {
+    drawPixelFrame(ctx, makeVig(isSpicy ? "spicy" : "joy", resolvedTheme, sceneOpts), M, 608, CW, 344, p, {
       borderCol: isSpicy ? "#FF3707" : "#FAFAF8",
       shadowOff: 12,
     });
@@ -1346,7 +1343,7 @@ export async function renderGraphic4x5(canvas, slideId, d, { themeKey = "auto", 
         wrapPosterText(ctx, s.desc || "Reusable local AI agent workflow skill.", sx + 22, sy + 162, cw2 - 44, 27, 3);
       });
     } else {
-      drawPixelFrame(ctx, makeScene("command"), M, 380, CW, 520, p, { borderCol: "#E7A92C", shadowOff: 14 });
+      drawPixelFrame(ctx, makeScene("command", sceneOpts), M, 380, CW, 520, p, { borderCol: "#E7A92C", shadowOff: 14 });
       ctx.fillStyle = p.fg;
       ctx.font = '700 32px "Space Grotesk", sans-serif';
       ctx.fillText("Install reusable skills with $ npx skills add ...", M, 980);
@@ -1357,7 +1354,7 @@ export async function renderGraphic4x5(canvas, slideId, d, { themeKey = "auto", 
   // ------------------------------------------------------------------
   } else if (slideId === "receipts") {
     const g = d.git || {};
-    drawSafeHeader(ctx, p, idx, total, "NOT JUST TOKEN THEATER // GIT RECEIPTS");
+    drawSafeHeader(ctx, p, idx, total, `SHIPPED CODE // ${year} GIT RECEIPTS`);
 
     drawBrandTile(ctx, logos, "github", M, 166, 112, { border: "#1B1B18", borderWidth: 4, shadow: "#1B1B18", shadowOff: 8 });
     ctx.fillStyle = p.fg;
@@ -1526,7 +1523,7 @@ export async function renderGraphic4x5(canvas, slideId, d, { themeKey = "auto", 
     ctx.font = 'italic 400 102px "Instrument Serif", Georgia, serif';
     ctx.fillText("Drop the receipts.", M, 330);
 
-    drawPixelFrame(ctx, makeScene("parade"), M, 376, CW, 420, p, { borderCol: p.isLight ? "#1B1B18" : "#FAFAF8", shadowOff: 14, cropAnchor: 0.78 });
+    drawPixelFrame(ctx, makeScene("parade", sceneOpts), M, 376, CW, 420, p, { borderCol: p.isLight ? "#1B1B18" : "#FAFAF8", shadowOff: 14, cropAnchor: 0.78 });
 
     ctx.fillStyle = p.shadow;
     ctx.fillRect(M + 12, 838 + 12, CW, 344);

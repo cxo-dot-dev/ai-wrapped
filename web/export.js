@@ -5,6 +5,7 @@ import { renderFleetScene, renderSlideVignette } from "./px-scenes.js";
 import { invaderCells, invaderInk } from "./invader.js";
 import { renderGraphic4x5 } from "./graphic-4x5-export.js";
 import { renderTallSlide } from "./tall-export.js";
+import { getSlideCopy, getSceneOpts } from "./copy-variants.js";
 
 const fmtInt = (n) => Math.round(n || 0).toLocaleString("en-US");
 const fmtUsd = (n) => `$${Math.round(n || 0).toLocaleString("en-US")}`;
@@ -472,7 +473,9 @@ function drawFooterBar(ctx, W, H, pad, t, logo) {
   ctx.textAlign = "left";
 }
 
-function make16BitSceneCanvas(themeKey = "ink", variant = null) {
+let _activeSceneOpts = {};
+
+function make16BitSceneCanvas(themeKey = "ink", variant = null, opts = null) {
   const off = document.createElement("canvas");
   const mode =
     variant ||
@@ -483,13 +486,13 @@ function make16BitSceneCanvas(themeKey = "ink", variant = null) {
         : themeKey === "indigo"
           ? "poster-indigo"
           : "command");
-  renderFleetScene(off, 1.35, mode);
+  renderFleetScene(off, 1.35, mode, opts || _activeSceneOpts);
   return off;
 }
 
-function makeSpotVignetteCanvas(kind, themeKey = "ink") {
+function makeSpotVignetteCanvas(kind, themeKey = "ink", opts = null) {
   const off = document.createElement("canvas");
-  renderSlideVignette(off, kind, themeKey);
+  renderSlideVignette(off, kind, themeKey, opts || _activeSceneOpts);
   return off;
 }
 
@@ -547,6 +550,7 @@ function drawInvaderAvatar(ctx, seed, x, y, cellPx, onDark = true) {
    ========================================================================= */
 export async function drawCollectiblePoster(canvas, d, { format = "4:5", themeKey = "ink", privacy = false } = {}) {
   if (!canvas || !d) return;
+  _activeSceneOpts = getSceneOpts(d);
   const h = d.headline;
   const t = POSTER_THEMES[themeKey] || POSTER_THEMES.ink;
   const { logo } = await ensureBrandAssets(t);
@@ -923,6 +927,8 @@ export async function renderSlideCardCanvas(
   }
 
   const resolvedThemeKey = themeKey === "auto" ? SLIDE_DEFAULT_THEME[slideId] || "ink" : themeKey;
+  _activeSceneOpts = getSceneOpts(d);
+  const copy = getSlideCopy(d);
 
   if (slideId === "poster") {
     await drawCollectiblePoster(canvas, d, { format, themeKey: resolvedThemeKey, privacy });
@@ -1119,7 +1125,7 @@ export async function renderSlideCardCanvas(
 
     if (isWide) {
       const leftW = 840;
-      drawEditorialHeadline(ctx, "Your MacBook fan deserves *hazard pay.*", pad, topStart + 50, leftW, 56, t.fg, t.accentOnBg, 2);
+      drawEditorialHeadline(ctx, copy.compute_headline, pad, topStart + 50, leftW, 52, t.fg, t.accentOnBg, 2);
       ctx.fillStyle = t.accentOnBg;
       ctx.font = '700 132px "Space Grotesk", -apple-system, sans-serif';
       ctx.fillText(fmtTokens(h.total_tokens), pad, topStart + 258);
@@ -1152,7 +1158,7 @@ export async function renderSlideCardCanvas(
       const vh = Math.round(vw * (9 / 16));
       drawPixelArtFramed(ctx, vig, vx, topStart + Math.round((availH - vh) / 2), vw, vh, t, { accentBorder: true });
     } else {
-      const ny = drawEditorialHeadline(ctx, "Your MacBook fan deserves *hazard pay.*", pad, topStart + 52, contentW, isTall ? 64 : 56, t.fg, t.accentOnBg, 2);
+      const ny = drawEditorialHeadline(ctx, copy.compute_headline, pad, topStart + 52, contentW, isTall ? 60 : 52, t.fg, t.accentOnBg, 2);
       ctx.fillStyle = t.accentOnBg;
       ctx.font = `700 ${isTall ? 156 : 138}px "Space Grotesk", -apple-system, sans-serif`;
       ctx.fillText(fmtTokens(h.total_tokens), pad, ny + (isTall ? 150 : 128));
@@ -1199,7 +1205,7 @@ export async function renderSlideCardCanvas(
 
     if (isWide) {
       const leftW = 860;
-      drawEditorialHeadline(ctx, "Two AI labs’ CFOs just woke up in a *cold sweat.*", pad, topStart + 46, leftW, 52, t.fg, t.accentOnBg, 2);
+      drawEditorialHeadline(ctx, copy.cost_headline, pad, topStart + 46, leftW, 48, t.fg, t.accentOnBg, 2);
       ctx.fillStyle = t.fg;
       ctx.font = '700 124px "Space Grotesk", -apple-system, sans-serif';
       ctx.fillText(fmtUsd(c.total_usd), pad, topStart + 244);
@@ -1246,7 +1252,7 @@ export async function renderSlideCardCanvas(
       const vh = Math.round(vw * (9 / 16));
       drawPixelArtFramed(ctx, vig, vx, topStart + Math.round((availH - vh) / 2), vw, vh, t, { accentBorder: true });
     } else {
-      const ny = drawEditorialHeadline(ctx, "Two AI labs’ CFOs just woke up in a *cold sweat.*", pad, topStart + 50, contentW, isTall ? 62 : 54, t.fg, t.accentOnBg, 2);
+      const ny = drawEditorialHeadline(ctx, copy.cost_headline, pad, topStart + 50, contentW, isTall ? 58 : 50, t.fg, t.accentOnBg, 2);
       ctx.fillStyle = t.fg;
       ctx.font = `700 ${isTall ? 142 : 124}px "Space Grotesk", -apple-system, sans-serif`;
       ctx.fillText(fmtUsd(c.total_usd), pad, ny + (isTall ? 138 : 118));
@@ -1608,7 +1614,7 @@ export async function renderSlideCardCanvas(
     // ACTUAL 12-MONTH STACKED BAR CHART + 3 ERA CARDS
     const ny = drawEditorialHeadline(
       ctx,
-      "Loyalty is overrated — you moved in *three distinct eras.*",
+      copy.eras_headline,
       pad,
       topStart + (isWide ? 46 : 52),
       contentW,
@@ -1794,7 +1800,7 @@ export async function renderSlideCardCanvas(
 
     if (isWide) {
       const leftW = 840;
-      drawEditorialHeadline(ctx, "Middle management for *robots.*", pad, topStart + 48, leftW, 58, t.fg, t.accentOnBg, 2);
+      drawEditorialHeadline(ctx, copy.delegation_headline, pad, topStart + 48, leftW, 50, t.fg, t.accentOnBg, 2);
       ctx.fillStyle = t.accentOnBg;
       ctx.font = '700 132px "Space Grotesk", -apple-system, sans-serif';
       ctx.fillText(`${h.delegation_token_pct}%`, pad, topStart + 240);
@@ -1841,7 +1847,7 @@ export async function renderSlideCardCanvas(
       const vh = Math.round(vw * (9 / 16));
       drawPixelArtFramed(ctx, vig, vx, topStart + Math.round((availH - vh) / 2), vw, vh, t, { accentBorder: true });
     } else {
-      const ny = drawEditorialHeadline(ctx, "Middle management for *robots.*", pad, topStart + 52, contentW, isTall ? 68 : 58, t.fg, t.accentOnBg, 2);
+      const ny = drawEditorialHeadline(ctx, copy.delegation_headline, pad, topStart + 52, contentW, isTall ? 60 : 52, t.fg, t.accentOnBg, 2);
       ctx.fillStyle = t.accentOnBg;
       ctx.font = `700 ${isTall ? 150 : 132}px "Space Grotesk", -apple-system, sans-serif`;
       ctx.fillText(`${h.delegation_token_pct}%`, pad, ny + (isTall ? 142 : 122));

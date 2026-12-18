@@ -243,10 +243,14 @@
   };
 
   var HATS = {
-    crown:   ["G..G..G","GGGGGGG"],
-    hardhat: [".GGGGG.","GGGGGGG"],
-    bowtie:  ["O.O","OOO"],
-    lamp:    ["..GGG..",".GWWWG."],
+    crown:    ["G..G..G","GGGGGGG"],
+    hardhat:  [".GGGGG.","GGGGGGG"],
+    bowtie:   ["O.O","OOO"],
+    lamp:     ["..GGG..",".GWWWG."],
+    wizard:   ["...I...","..III..",".IIIII.","GGGGGGG"],
+    cap:      [".OOOOO.","OOOOOOO","..OOOOO"],
+    halo:     [".GGGGG.","G.....G"],
+    antennae: ["W.....W",".O...O."],
   };
 
   var BOT_COLORS = {
@@ -266,7 +270,7 @@
       var hg = HATS[opts.hat];
       var hx = Math.round(cx - (hg[0].length * s) / 2);
       var hy = opts.hat === "bowtie" ? (y + 6 * s) : (y - hg.length * s + (kind === "rocket" ? 2 : 1));
-      cv.grid(hg, hx, hy, { G: C.gld, O: C.org, W: C.paper }, s);
+      cv.grid(hg, hx, hy, { G: C.gld, O: C.org, W: C.paper, I: C.blu }, s);
     }
   }
 

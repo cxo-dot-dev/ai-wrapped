@@ -654,8 +654,14 @@ def collect_claude(home, year, daily, hourly, candidate_prompts):
             pass
 
     # Project JSONL transcripts
+    # Claude Code logs one JSONL row per assistant content block (thinking, text,
+    # each tool_use) with the SAME message.id / requestId and identical usage
+    # totals. Deduplicate assistant usage by message.id (or requestId) taking the
+    # max of each token bucket so multi-block/tool-calling turns are counted once.
     model_tok = collections.Counter()
     model_msgs = collections.Counter()
+    assistant_usage = {}
+    seen_tool_ids = set()
     transcript_prompts = collections.Counter()
     transcript_hours = collections.defaultdict(collections.Counter)
     proj_root = os.path.join(claude_dir, "projects")
@@ -665,7 +671,7 @@ def collect_claude(home, year, daily, hourly, candidate_prompts):
             first_day = None
             try:
                 with open(path, "r", encoding="utf-8", errors="ignore") as f:
-                    for line in f:
+                    for line_idx, line in enumerate(f):
                         if not line.strip():
                             continue
                         try:
@@ -705,18 +711,35 @@ def collect_claude(home, year, daily, hourly, candidate_prompts):
                             cc = int(usage.get("cache_creation_input_tokens") or 0)
                             tot = inp + out_t + cr + cc
                             if tot > 0:
-                                out["tokens_total"] += tot
-                                out["output_tokens"] += out_t
-                                pub_model = format_public_model(msg.get("model"))
-                                c_usd, u_usd = estimate_claude_cost(pub_model or "default", inp, out_t, cr, cc)
-                                out["api_cost_usd"] += c_usd
-                                out["api_uncached_usd"] += u_usd
-                                if pub_model:
-                                    model_tok[pub_model] += tot
-                                    model_msgs[pub_model] += 1
+                                dedup_id = msg.get("id") or obj.get("requestId") or f"{path}:{line_idx}"
+                                prev = assistant_usage.get(dedup_id)
+                                raw_model = msg.get("model")
+                                if prev is None:
+                                    assistant_usage[dedup_id] = {
+                                        "inp": inp,
+                                        "out": out_t,
+                                        "cr": cr,
+                                        "cc": cc,
+                                        "model": raw_model,
+                                    }
+                                else:
+                                    prev["inp"] = max(prev["inp"], inp)
+                                    prev["out"] = max(prev["out"], out_t)
+                                    prev["cr"] = max(prev["cr"], cr)
+                                    prev["cc"] = max(prev["cc"], cc)
+                                    if not prev["model"] and raw_model:
+                                        prev["model"] = raw_model
                             content = msg.get("content")
                             if isinstance(content, list):
-                                tc = sum(1 for item in content if isinstance(item, dict) and item.get("type") == "tool_use")
+                                tc = 0
+                                for item in content:
+                                    if isinstance(item, dict) and item.get("type") == "tool_use":
+                                        tid = item.get("id")
+                                        if tid:
+                                            if tid in seen_tool_ids:
+                                                continue
+                                            seen_tool_ids.add(tid)
+                                        tc += 1
                                 out["tool_calls"] += tc
                                 out["daily_tools"][dkey] += tc
             except Exception:
@@ -727,6 +750,22 @@ def collect_claude(home, year, daily, hourly, candidate_prompts):
                 else:
                     out["sessions"] += 1
                     out["monthly_sessions"][first_day[:7]] += 1
+
+    # Aggregate deduplicated Claude assistant API responses once per unique message
+    for rec in assistant_usage.values():
+        inp, out_t, cr, cc = rec["inp"], rec["out"], rec["cr"], rec["cc"]
+        tot = inp + out_t + cr + cc
+        if tot <= 0:
+            continue
+        out["tokens_total"] += tot
+        out["output_tokens"] += out_t
+        pub_model = format_public_model(rec["model"])
+        c_usd, u_usd = estimate_claude_cost(pub_model or "default", inp, out_t, cr, cc)
+        out["api_cost_usd"] += c_usd
+        out["api_uncached_usd"] += u_usd
+        if pub_model:
+            model_tok[pub_model] += tot
+            model_msgs[pub_model] += 1
 
     # CLI history can be missing or incomplete. Use transcript prompts on those
     # dates without adding duplicate CLI records for the same activity.
@@ -1089,6 +1128,140 @@ def analyze_linguistics(candidate_prompts):
     return ling, dedup(spicy_cands, 20), dedup(happy_cands, 20), dedup(funny_cands, 20)
 
 
+def build_dynamic_copy_and_visuals(user_name, year, days_elapsed, headline, market_cost, ling, codex, archetype, peak_hour):
+    """Generate unique, user-seeded jokes/headlines and 16-bit scene visuals so
+    every person's AI Wrapped feels bespoke rather than recycling one template."""
+    seed_src = f"{user_name}|{archetype.get('title','')}|{headline.get('total_tokens',0)}|{headline.get('git_commits',0)}"
+    seed = sum((i + 1) * ord(ch) for i, ch in enumerate(seed_src))
+
+    def pick(options, salt=0):
+        return options[(seed + salt * 7) % len(options)]
+
+    title_u = (archetype.get("title") or "").upper()
+    days_off = max(0, days_elapsed - headline.get("active_days", 0))
+    top_crew = ((codex.get("subagent_top_spenders") or codex.get("subagent_cast") or [{}])[0]).get("name") or "Your lead agent"
+    top_crew_tok = ((codex.get("subagent_top_spenders") or codex.get("subagent_cast") or [{}])[0]).get("tokens") or 0
+    if top_crew_tok >= 1e9:
+        tok_str = f"{top_crew_tok / 1e9:.2f}B"
+    elif top_crew_tok >= 1e6:
+        tok_str = f"{top_crew_tok / 1e6:.0f}M"
+    else:
+        tok_str = f"{top_crew_tok:,}"
+
+    compute_lines = [
+        "Your fans never once spun down.",
+        "Laptop on life support since spring.",
+        "Half a datacenter in a backpack.",
+        "Certified thermal-throttling legend.",
+        "Silicon pushed well past its warranty.",
+        "That battery health number is classified.",
+        "Your CPU earned a sabbatical.",
+    ]
+    cost_lines = [
+        "Flat-rate pricing was a mistake (for them).",
+        "You turned a subscription into a compute heist.",
+        "Somewhere a billing alert just tripped.",
+        "The best arbitrage trade of the year.",
+        "Enterprise token burn. Indie invoice.",
+        "You definitely voided the unit economics.",
+    ]
+    rhythm_lines = [
+        f"Only {days_off} days off. Touch grass? Never heard of it." if days_off <= 60 else f"{headline.get('active_days_pct', 0)}% of {year} spent shipping.",
+        f"Only {days_off} quiet days all year." if days_off <= 60 else f"Showed up {headline.get('active_days', 0)} days in {year}.",
+        f"Consistent enough to set a cron job by.",
+        f"Your keyboard barely cooled down all {year}.",
+    ]
+    eras_lines = [
+        "Zero nostalgia. Whatever ships wins.",
+        "New model drops, old habit dies.",
+        "Your tool stack never sat still.",
+        "Built across distinct model eras.",
+    ]
+    effort_headlines = [
+        "You never asked a model to keep it brief.",
+        "Max reasoning, zero chill.",
+        "Fast mode collected dust all year.",
+        "Deep thought on every single diff.",
+    ]
+    effort_punchlines = [
+        "You paid for the whole context window, you’re using it.",
+        "Even the one-line tweaks got a dissertation.",
+        "No shortcuts, no shallow answers.",
+        "Every button earned maximum thinking tokens.",
+    ]
+    delegation_lines = [
+        "Why code solo when you can dispatch a platoon?",
+        "More background agents than human coworkers.",
+        "You turned prompts into a staffed org chart.",
+        "Delegation at industrial scale.",
+        "Hands off the keyboard, fleet on the clock.",
+    ]
+    crew_lines = [
+        f"{top_crew} carried {tok_str} tokens and never asked for equity.",
+        f"{top_crew} clocked {tok_str} tokens without a single coffee break.",
+        f"Put {top_crew} on the cap table already ({tok_str} tokens).",
+        f"{top_crew} did the heavy lifting ({tok_str} tokens) while you shipped.",
+    ]
+    workstream_lines = [
+        "Your real org chart.",
+        "The repos that ate your year.",
+        "Where the tokens actually went.",
+        "What you obsessed over all year.",
+    ]
+    ling_lines = (
+        ["Polite enough to survive the singularity.", "Manners intact, diffs merged."]
+        if ling.get("please_pct", 0) >= 18
+        else ["Short prompts. Fast diffs. Zero fluff.", "Direct. Surgical. No filler.", "High standards, sharper prompts."]
+    )
+
+    # Unique 16-bit mascot & atmosphere per user (never identical for everyone!)
+    bots = ["terminal", "ai-brain", "rocket"]
+    colors = ["orange", "pink", "gold", "lightblue", "green"]
+    hats = ["crown", "hardhat", "wizard", "cap", "halo", "antennae", "lamp"]
+    wildest_scenes = ["rocket-launch", "overdrive-rack", "ship-sprint", "orbital-beacon"]
+
+    if "2 A.M." in title_u or peak_hour in (22, 23, 0, 1, 2, 3, 4):
+        sky_mood = "midnight"
+        hero_hat = "antennae"
+    elif "DAWN" in title_u or peak_hour in (5, 6, 7, 8):
+        sky_mood = "sunrise"
+        hero_hat = "cap"
+    elif "POLITE" in title_u:
+        sky_mood = "dusk"
+        hero_hat = "halo"
+    elif "ULTRA-THINK" in title_u or "SPEC" in title_u:
+        sky_mood = "blueprint"
+        hero_hat = "wizard"
+    elif "SLOP" in title_u or "SNIPER" in title_u:
+        sky_mood = "midnight"
+        hero_hat = "hardhat"
+    else:
+        sky_mood = pick(["midnight", "sunrise", "dusk", "blueprint"], 3)
+        hero_hat = pick(hats, 5)
+
+    copy = {
+        "compute_headline": pick(compute_lines, 1),
+        "cost_headline": pick(cost_lines, 2),
+        "rhythm_headline": pick(rhythm_lines, 3),
+        "eras_headline": pick(eras_lines, 4),
+        "effort_headline": pick(effort_headlines, 5),
+        "effort_punchline": pick(effort_punchlines, 6),
+        "delegation_headline": pick(delegation_lines, 7),
+        "crew_punchline": pick(crew_lines, 8),
+        "workstreams_headline": pick(workstream_lines, 9),
+        "linguistics_headline": pick(ling_lines, 10),
+    }
+    visuals = {
+        "seed": seed,
+        "hero_bot": pick(bots, 11),
+        "hero_color": pick(colors, 13),
+        "hero_hat": hero_hat,
+        "sky_mood": sky_mood,
+        "wildest_scene": pick(wildest_scenes, 17),
+    }
+    return copy, visuals
+
+
 def assign_archetype(headline, cost, ling, codex, peak_hour=11, weekend_active=0, unified_models=None):
     deleg = headline["delegation_token_pct"]
     roi = cost["roi_multiplier"]
@@ -1410,6 +1583,17 @@ def extract_all(home, year, user_name, extra_project_dirs=None):
         weekend_active=weekend_active,
         unified_models=unified,
     )
+    copy_bundle, visuals_bundle = build_dynamic_copy_and_visuals(
+        user_name,
+        year,
+        days_elapsed,
+        headline,
+        market_cost,
+        ling,
+        codex,
+        archetype,
+        peak_hour,
+    )
 
     data = {
         "meta": {
@@ -1466,6 +1650,8 @@ def extract_all(home, year, user_name, extra_project_dirs=None):
         },
         "git": git_data,
         "archetype": archetype,
+        "copy": copy_bundle,
+        "visuals": visuals_bundle,
     }
 
     candidates = {

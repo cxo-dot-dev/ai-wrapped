@@ -120,15 +120,49 @@ const SCENE_PALETTES = {
   },
 };
 
-function drawArchitecturalSkyline(cv, t, pal, FL = 148, blueprint = false) {
+function resolveCast(opts = {}) {
+  const seed = Number.isFinite(opts.seed) ? Math.abs(opts.seed) : 0;
+  const bots = ["terminal", "ai-brain", "rocket"];
+  const allColors = ["orange", "pink", "gold", "lightblue", "green"];
+  const heroBot = opts.heroBot || "terminal";
+  const heroColor = opts.heroColor || "orange";
+  const heroHat = opts.heroHat || "crown";
+  const others = allColors.filter((c) => c !== heroColor);
+  const crew = [0, 1, 2, 3].map((i) => ({
+    bot: bots[(seed + i) % bots.length],
+    color: others[(seed + i) % others.length],
+  }));
+  return { seed, heroBot, heroColor, heroHat, crew };
+}
+
+function drawArchitecturalSkyline(cv, t, pal, FL = 148, blueprint = false, opts = {}) {
   const W = 320;
+  const seed = Number.isFinite(opts.seed) ? Math.abs(opts.seed) : 0;
+  const skyMood = opts.skyMood || "dusk";
   cv.fill(pal.sky);
 
-  // Subtle architectural blueprint grid on Cobalt & Paper moods
-  if (blueprint) {
-    const gridCol = pal.isLight ? pal.haze : pal.haze;
+  // Subtle architectural blueprint grid on Cobalt, Paper, or Blueprint mood
+  if (blueprint || skyMood === "blueprint") {
+    const gridCol = pal.haze;
     for (let gx = 0; gx < W; gx += 16) cv.rect(gx, 0, 1, FL, gridCol);
     for (let gy = 0; gy < FL; gy += 16) cv.rect(0, gy, W, 1, gridCol);
+  }
+
+  // Unique sky celestials per user mood
+  if (skyMood === "midnight" && !pal.isLight) {
+    // Twinkling pixel starfield + crescent pixel moon
+    for (let i = 0; i < 18; i++) {
+      const sx = ((i * 53 + seed * 13) % 300) + 10;
+      const sy = ((i * 29 + seed * 7) % 58) + 6;
+      cv.rect(sx, sy, i % 4 === 0 ? 2 : 1, i % 4 === 0 ? 2 : 1, i % 3 === 0 ? "#E7A92C" : "#FAFAF8");
+    }
+    const mx = 266 - (seed % 40);
+    cv.circle(mx, 24, 9, "#E7A92C");
+    cv.circle(mx + 4, 21, 8, pal.sky);
+  } else if (skyMood === "sunrise") {
+    const sx = 160 + ((seed % 5) - 2) * 24;
+    cv.circle(sx, 78, 22, "#E7A92C");
+    cv.circle(sx, 78, 16, "#F7C558");
   }
 
   // Ordered Bayer 2x2 horizon haze band
@@ -142,7 +176,7 @@ function drawArchitecturalSkyline(cv, t, pal, FL = 148, blueprint = false) {
   }
 
   // Drifting layered pixel clouds in upper sky
-  const drift = Math.floor(t * 2.2);
+  const drift = Math.floor(t * 2.2) + (seed % 40);
   [
     [18, 22, 36],
     [122, 16, 46],
@@ -154,7 +188,7 @@ function drawArchitecturalSkyline(cv, t, pal, FL = 148, blueprint = false) {
     cv.rect(cx + 8, by - 3, bw - 18, 1, pal.cloudHi);
   });
 
-  // Back-plane distant skyline silhouettes (depth layer 1)
+  // Back-plane distant skyline silhouettes (depth layer 1, seeded heights)
   [
     [12, 68, 26],
     [54, 58, 30],
@@ -162,8 +196,9 @@ function drawArchitecturalSkyline(cv, t, pal, FL = 148, blueprint = false) {
     [182, 66, 28],
     [244, 54, 34],
     [286, 70, 26],
-  ].forEach(([bx, by, bw]) => {
-    cv.rect(bx, by, bw, FL - by, pal.farBack);
+  ].forEach(([bx, by, bw], idx) => {
+    const dy = ((seed + idx * 17) % 15) - 7;
+    cv.rect(bx, Math.max(38, by + dy), bw, FL - Math.max(38, by + dy), pal.farBack);
   });
 
   // Mid-plane skyline towers with crisp lit windows & rooftop beacons (depth layer 2)
@@ -347,15 +382,18 @@ export function renderFleetScene(canvasEl, t = 0, variant = "command", opts = {}
   const C = PX.C;
   const FL = 148;
 
+  const cast = resolveCast(opts);
+
   if (variant === "parade") {
     // Sunlit 16-bit CXO Studio Victory Parade
     PX.drawOfficeBg(cv, t, Math.sin(t * 1.4) * 3);
 
     // Architectural celebration banner rail hanging cleanly under lamps
+    const banner = String(opts.yearLabel || "2026 SHIPPED").toUpperCase().slice(0, 14);
     cv.rect(86, 42, 148, 16, C.ink);
     cv.strokeRect(86, 42, 148, 16, C.org);
-    const tw = PX.textW("2026 SHIPPED", 1);
-    PX.drawPixText(cv, "2026 SHIPPED", 160 - Math.round(tw / 2), 48, C.paper, 1);
+    const tw = PX.textW(banner, 1);
+    PX.drawPixText(cv, banner, 160 - Math.round(tw / 2), 48, C.paper, 1);
 
     // Clean solid ink floor with bold orange trim (strict CXO clearance!)
     cv.rect(0, FL, 320, 32, C.ink);
@@ -370,21 +408,20 @@ export function renderFleetScene(canvasEl, t = 0, variant = "command", opts = {}
     PX.drawPRCard(cv, 44, FL - 18, 22, 14);
     PX.drawSkillCard(cv, 254, FL - 24, 18, 22);
 
-    // Central raised trophy step for the Orange Commander
+    // Central raised trophy step for the user's unique Hero Mascot
     cv.rect(142, FL - 10, 44, 10, C.ink2);
     cv.strokeRect(142, FL - 10, 44, 10, C.paper);
     cv.rect(146, FL - 7, 36, 3, C.gld);
 
-    // 5 pure flat Direction A CXO bots cheering with crisp 1px motion ticks
     const j1 = Math.max(0, Math.round(Math.sin(t * 4.6) * 6));
     const j2 = Math.max(0, Math.round(Math.sin(t * 4.6 + 1.3) * 6));
     const j3 = Math.max(0, Math.round(Math.sin(t * 4.6 + 2.6) * 5));
 
-    PX.drawBot(cv, "rocket", j2 > 2 ? "jump" : "cheer", "pink", 82, FL - j2, { scale: 3 });
-    PX.drawBot(cv, "ai-brain", j3 > 2 ? "jump" : "cheer", "gold", 120, FL - j3, { scale: 3 });
-    PX.drawBot(cv, "terminal", j1 > 2 ? "jump" : "cheer", "orange", 164, FL - 10 - j1, { scale: 4, hat: "crown" });
-    PX.drawBot(cv, "terminal", j2 > 2 ? "jump" : "cheer", "lightblue", 208, FL - j2, { scale: 3 });
-    PX.drawBot(cv, "rocket", j3 > 2 ? "jump" : "cheer", "green", 242, FL - j3, { scale: 2 });
+    PX.drawBot(cv, cast.crew[0].bot, j2 > 2 ? "jump" : "cheer", cast.crew[0].color, 82, FL - j2, { scale: 3 });
+    PX.drawBot(cv, cast.crew[1].bot, j3 > 2 ? "jump" : "cheer", cast.crew[1].color, 120, FL - j3, { scale: 3 });
+    PX.drawBot(cv, cast.heroBot, j1 > 2 ? "jump" : "cheer", cast.heroColor, 164, FL - 10 - j1, { scale: 4, hat: cast.heroHat });
+    PX.drawBot(cv, cast.crew[2].bot, j2 > 2 ? "jump" : "cheer", cast.crew[2].color, 208, FL - j2, { scale: 3 });
+    PX.drawBot(cv, cast.crew[3].bot, j3 > 2 ? "jump" : "cheer", cast.crew[3].color, 242, FL - j3, { scale: 2 });
 
     // Crisp 1px motion ticks under jumping bots
     if (j1 > 2) {
@@ -394,7 +431,6 @@ export function renderFleetScene(canvasEl, t = 0, variant = "command", opts = {}
       [[74, FL - 4, 3], [82, FL - 3, 3], [90, FL - 4, 3]].forEach(([x, y, h]) => cv.rect(x, y, 1, h, C.ink));
     }
 
-    // Subtle micro-sparkle ticks above commander crown (1-2px, zero giant confetti!)
     const sp = (t * 0.9) % 1;
     if (sp < 0.24) {
       PX.drawBurst(cv, 164, FL - 58, sp, 18);
@@ -407,25 +443,20 @@ export function renderFleetScene(canvasEl, t = 0, variant = "command", opts = {}
   const pal = SCENE_PALETTES[variant] || SCENE_PALETTES.command;
   const useBlueprint = variant === "poster-indigo" || variant === "poster-paper";
 
-  drawArchitecturalSkyline(cv, t, pal, FL, useBlueprint);
+  drawArchitecturalSkyline(cv, t, pal, FL, useBlueprint, opts);
   drawMissionControlDiorama(cv, t, FL, C, pal, opts);
 
-  // Direction A pure flat CXO bots cleanly grounded on the Command Bridge
   const hop = Math.max(0, Math.round(Math.sin(t * 4.2) * 5));
   const cmdHop = Math.max(0, Math.round(Math.sin(t * 3.4) * 3));
   const cmdPose = Math.sin(t * 1.8) > 0.5 ? "cheer" : Math.sin(t * 4.4) > 0.9 ? "blink" : "talk";
 
-  // Pink Rocket bot cheering atop the Token Vault
-  PX.drawBot(cv, "rocket", hop > 2 ? "jump" : "cheer", "pink", 92, FL - 70 - (hop > 2 ? 4 : 0), { scale: 2 });
-  // Gold AI-Brain bot inspecting telemetry atop the Fleet Rack
-  PX.drawBot(cv, "ai-brain", Math.floor(t * 3.5) % 2 ? "idle" : "up", "gold", 228, FL - 66, { scale: 2 });
-  // Lightblue Terminal bot actively coding on right bridge wing
-  PX.drawBot(cv, "terminal", Math.floor(t * 5) % 2 ? "type0" : "type1", "lightblue", 268, FL - 6, { scale: 2 });
-  // Green Rocket bot standing ready on left bridge wing
-  PX.drawBot(cv, "rocket", Math.floor(t * 2.5) % 2 ? "idle" : "cheer", "green", 54, FL - 6, { scale: 2 });
+  PX.drawBot(cv, cast.crew[0].bot, hop > 2 ? "jump" : "cheer", cast.crew[0].color, 92, FL - 70 - (hop > 2 ? 4 : 0), { scale: 2 });
+  PX.drawBot(cv, cast.crew[1].bot, Math.floor(t * 3.5) % 2 ? "idle" : "up", cast.crew[1].color, 228, FL - 66, { scale: 2 });
+  PX.drawBot(cv, cast.crew[2].bot, Math.floor(t * 5) % 2 ? "type0" : "type1", cast.crew[2].color, 268, FL - 6, { scale: 2 });
+  PX.drawBot(cv, cast.crew[3].bot, Math.floor(t * 2.5) % 2 ? "idle" : "cheer", cast.crew[3].color, 54, FL - 6, { scale: 2 });
 
-  // HERO: Pure flat CXO Orange Fleet Commander with Gold Crown standing tall on central podium
-  PX.drawBot(cv, "terminal", cmdPose, "orange", 160, FL - 17 - cmdHop, { scale: 5, hat: "crown" });
+  // HERO: User's unique flat CXO mascot standing tall on central podium
+  PX.drawBot(cv, cast.heroBot, cmdPose, cast.heroColor, 160, FL - 17 - cmdHop, { scale: 5, hat: cast.heroHat });
 
   // Crisp 1px motion ticks under hero commander & hopping rocket bot
   if (cmdHop > 1) {
@@ -472,6 +503,8 @@ export function renderSlideVignette(canvasEl, kind = "compute", themeKey = "ink"
   cv.rect(0, FL, 320, 2, floorTrim);
   for (let fx = 20; fx < 320; fx += 28) cv.rect(fx, FL + 2, 1, 30, isIndigo ? C.bluS : C.ink2);
 
+  const cast = resolveCast(opts);
+
   if (kind === "coins") {
     // Overflowing API Market Value Vault + 11.6X Meter + Cheering Bots
     PX.drawCoinStack(cv, 44, FL, 9, 34, 5);
@@ -502,10 +535,10 @@ export function renderSlideVignette(canvasEl, kind = "compute", themeKey = "ink"
       PX.drawCoin(cv, x, y, s);
     });
 
-    // Direction A bots celebrating
-    PX.drawBot(cv, "terminal", "cheer", "orange", 84, FL - 65, { scale: 3, hat: "crown" });
-    PX.drawBot(cv, "rocket", "jump", "pink", 240, FL - 61, { scale: 3 });
-    PX.drawBot(cv, "ai-brain", "cheer", "lightblue", 160, my, { scale: 2 });
+    // User's unique bots celebrating
+    PX.drawBot(cv, cast.heroBot, "cheer", cast.heroColor, 84, FL - 65, { scale: 3, hat: cast.heroHat });
+    PX.drawBot(cv, cast.crew[0].bot, "jump", cast.crew[0].color, 240, FL - 61, { scale: 3 });
+    PX.drawBot(cv, cast.crew[1].bot, "cheer", cast.crew[1].color, 160, my, { scale: 2 });
   } else if (kind === "compute") {
     // Datacenter rack + spinning gears + steam + token display
     PX.drawGear(cv, 72, 74, 20, C.ink4, C.ink6, C.ink1, 0.4);
@@ -531,67 +564,153 @@ export function renderSlideVignette(canvasEl, kind = "compute", themeKey = "ink"
       cv.rect(tx + 76, by + 2, 5, 4, r === 0 ? C.org : C.lbl);
     }
 
-    PX.drawBot(cv, "terminal", "type0", "orange", 72, FL, { scale: 4, hat: "hardhat" });
-    PX.drawBot(cv, "ai-brain", "cheer", "gold", 262, FL, { scale: 3 });
-    PX.drawBot(cv, "rocket", "up", "pink", 292, FL, { scale: 2 });
+    PX.drawBot(cv, cast.heroBot, "type0", cast.heroColor, 72, FL, { scale: 4, hat: cast.heroHat });
+    PX.drawBot(cv, cast.crew[0].bot, "cheer", cast.crew[0].color, 262, FL, { scale: 3 });
+    PX.drawBot(cv, cast.crew[1].bot, "up", cast.crew[1].color, 292, FL, { scale: 2 });
   } else if (kind === "wildest") {
-    // Dec 4 Wildest Day: Red-Orange Pixel Lambo zooming past a smoking DISK 99% drive!
-    // Left: Smoking Mac Disk Tower
-    const dx = 36, dy = FL - 64;
-    cv.rect(dx + 3, dy + 3, 58, 64, C.ink0);
-    cv.rect(dx, dy, 58, 64, C.ink2);
-    cv.strokeRect(dx, dy, 58, 64, C.ink0);
-    cv.rect(dx + 4, dy + 4, 50, 12, C.org);
-    const tw = PX.textW("DISK 99%", 1);
-    PX.drawPixText(cv, "DISK 99%", dx + Math.round((58 - tw) / 2), dy + 8, C.paper, 1);
-    cv.rect(dx + 8, dy + 22, 42, 34, C.ink0);
-    for (let i = 0; i < 6; i++) {
-      cv.rect(dx + 10, dy + 24 + i * 5, 38, 3, i < 5 ? C.org : C.gld);
+    const wScene = opts.wildestScene || "rocket-launch";
+    const peakLbl = String(opts.wildestLabel || "PEAK DAY").toUpperCase().slice(0, 8);
+    if (wScene === "lambo") {
+      // Optional opt-in Supercar + Disk 99% scene
+      const dx = 36, dy = FL - 64;
+      cv.rect(dx + 3, dy + 3, 58, 64, C.ink0);
+      cv.rect(dx, dy, 58, 64, C.ink2);
+      cv.strokeRect(dx, dy, 58, 64, C.ink0);
+      cv.rect(dx + 4, dy + 4, 50, 12, C.org);
+      const tw = PX.textW("DISK 99%", 1);
+      PX.drawPixText(cv, "DISK 99%", dx + Math.round((58 - tw) / 2), dy + 8, C.paper, 1);
+      cv.rect(dx + 8, dy + 22, 42, 34, C.ink0);
+      for (let i = 0; i < 6; i++) cv.rect(dx + 10, dy + 24 + i * 5, 38, 3, i < 5 ? C.org : C.gld);
+      PX.drawSteam(cv, dx + 28, dy - 4, t, C.ink4);
+      PX.drawEmote(cv, "!", dx + 29, dy - 22);
+
+      const cx = 148, cy = FL - 26;
+      [[106, cy + 6, 30], [114, cy + 12, 24], [102, cy + 18, 34]].forEach(([sx, sy, sw]) => {
+        cv.rect(sx, sy, sw, 2, isGold || isPaper ? C.ink : C.paper);
+      });
+      cv.rect(cx + 8, cy + 8, 86, 12, C.org);
+      cv.rect(cx + 22, cy, 44, 9, C.org);
+      cv.rect(cx + 26, cy + 2, 24, 6, C.ink0);
+      cv.rect(cx + 28, cy + 3, 8, 2, C.lblH);
+      cv.rect(cx + 8, cy + 8, 86, 2, C.orgH);
+      cv.rect(cx + 4, cy - 4, 14, 3, C.ink);
+      cv.rect(cx + 8, cy - 1, 3, 9, C.ink);
+      cv.rect(cx + 86, cy + 10, 8, 4, C.gldH);
+      cv.rect(cx + 20, cy + 15, 62, 2, C.ink);
+      cv.circle(cx + 26, cy + 21, 7, C.ink0);
+      cv.circle(cx + 26, cy + 21, 3, C.pap3);
+      cv.circle(cx + 76, cy + 21, 7, C.ink0);
+      cv.circle(cx + 76, cy + 21, 3, C.pap3);
+      PX.drawBot(cv, cast.crew[0].bot, "cheer", cast.crew[0].color, 278, FL, { scale: 3 });
+      PX.drawBot(cv, cast.crew[1].bot, "wow", cast.crew[1].color, 114, FL, { scale: 2 });
+    } else if (wScene === "overdrive-rack") {
+      // Overclocked Turbo Server Stack firing lightning sparks & peaking meters
+      const rx = 114, ry = FL - 92;
+      cv.rect(rx + 4, ry + 4, 92, 92, C.ink0);
+      cv.rect(rx, ry, 92, 92, C.ink2);
+      cv.strokeRect(rx, ry, 92, 92, C.org);
+      cv.rect(rx + 6, ry + 6, 80, 18, C.org);
+      const tw = PX.textW(peakLbl, 2);
+      PX.drawPixText(cv, peakLbl, rx + Math.round((92 - tw) / 2), ry + 10, C.paper, 2);
+      for (let i = 0; i < 6; i++) {
+        const by = ry + 30 + i * 10;
+        cv.rect(rx + 8, by, 76, 6, C.ink0);
+        cv.rect(rx + 10, by + 1, 66 - (i % 2) * 14, 4, i < 2 ? C.org : C.gld);
+      }
+      // Crisp pixel lightning bolts on both flanks
+      [[94, ry + 26, 76, ry + 14], [96, ry + 46, 74, ry + 52], [226, ry + 26, 244, ry + 14], [224, ry + 46, 246, ry + 52]].forEach(([x0, y0, x1, y1]) => {
+        cv.line(x0, y0, x1, y1, C.org, 2);
+      });
+      PX.drawEmote(cv, "!", 160, ry - 18);
+      PX.drawBot(cv, cast.heroBot, "cheer", cast.heroColor, 60, FL, { scale: 4, hat: cast.heroHat });
+      PX.drawBot(cv, cast.crew[0].bot, "jump", cast.crew[0].color, 260, FL - 4, { scale: 3 });
+    } else if (wScene === "ship-sprint") {
+      // High-speed 16-bit Freight Rocket Train carrying shipped PR crates!
+      const tx = 76, ty = FL - 38;
+      [[34, ty + 10, 34], [24, ty + 20, 44], [40, ty + 30, 28]].forEach(([sx, sy, sw]) => {
+        cv.rect(sx, sy, sw, 2, isGold || isPaper ? C.ink : C.paper);
+      });
+      // Locomotive body
+      cv.rect(tx + 4, ty + 4, 152, 30, C.ink0);
+      cv.rect(tx, ty, 152, 30, C.ink2);
+      cv.strokeRect(tx, ty, 152, 30, C.org);
+      cv.rect(tx + 122, ty + 4, 24, 14, C.org);
+      cv.rect(tx + 128, ty + 7, 12, 8, C.lblH);
+      cv.rect(tx + 8, ty + 6, 106, 16, C.org);
+      const tw = PX.textW(peakLbl, 2);
+      PX.drawPixText(cv, peakLbl, tx + 8 + Math.round((106 - tw) / 2), ty + 9, C.paper, 2);
+      // Stacked PR crates atop the train
+      PX.drawPRCard(cv, tx + 16, ty - 16, 28, 16);
+      PX.drawPRCard(cv, tx + 52, ty - 16, 28, 16);
+      PX.drawPRCard(cv, tx + 88, ty - 16, 28, 16);
+      [tx + 24, tx + 64, tx + 104, tx + 136].forEach((wx) => {
+        cv.circle(wx, FL - 6, 6, C.ink0);
+        cv.circle(wx, FL - 6, 2, C.gld);
+      });
+      PX.drawBot(cv, cast.heroBot, "cheer", cast.heroColor, 268, FL, { scale: 4, hat: cast.heroHat });
+      PX.drawBot(cv, cast.crew[0].bot, "jump", cast.crew[0].color, 134, ty - 16, { scale: 2 });
+    } else if (wScene === "orbital-beacon") {
+      // Giant Pixel Dish & Signal Tower beaming peak-day telemetry into orbit
+      const bx = 132, by = FL - 82;
+      cv.rect(bx + 20, by + 26, 16, 56, C.ink2);
+      cv.strokeRect(bx + 20, by + 26, 16, 56, C.ink0);
+      // Telemetry badge at base
+      cv.rect(bx - 4, FL - 24, 64, 24, C.ink2);
+      cv.strokeRect(bx - 4, FL - 24, 64, 24, C.org);
+      const tw = PX.textW(peakLbl, 1);
+      PX.drawPixText(cv, peakLbl, bx - 4 + Math.round((64 - tw) / 2), FL - 15, C.paper, 1);
+      // Glowing dish + signal arcs
+      cv.rect(bx + 8, by + 12, 40, 14, C.org);
+      cv.rect(bx + 14, by + 6, 28, 6, C.gld);
+      cv.rect(bx + 26, by - 4, 4, 12, C.paper);
+      [18, 30, 42].forEach((r, i) => {
+        cv.strokeRect(bx + 28 - r, by - 6 - Math.round(r * 0.4), r * 2, 4, i % 2 === 0 ? C.org : C.gld);
+      });
+      PX.drawBot(cv, cast.heroBot, "cheer", cast.heroColor, 68, FL, { scale: 4, hat: cast.heroHat });
+      PX.drawBot(cv, cast.crew[0].bot, "up", cast.crew[0].color, 250, FL, { scale: 3 });
+      PX.drawBot(cv, cast.crew[1].bot, "jump", cast.crew[1].color, 284, FL - 6, { scale: 2 });
+    } else {
+      // Default "rocket-launch": Giant 16-bit Rocket blasting off a Launchpad with Peak Telemetry Board!
+      const lx = 44, ly = FL - 66;
+      cv.rect(lx + 3, ly + 3, 70, 66, C.ink0);
+      cv.rect(lx, ly, 70, 66, C.ink2);
+      cv.strokeRect(lx, ly, 70, 66, C.ink0);
+      cv.rect(lx + 5, ly + 5, 60, 14, C.org);
+      const tw = PX.textW(peakLbl, 1);
+      PX.drawPixText(cv, peakLbl, lx + Math.round((70 - tw) / 2), ly + 10, C.paper, 1);
+      for (let i = 0; i < 6; i++) cv.rect(lx + 8, ly + 25 + i * 6, 54 - (i % 2) * 12, 4, i < 2 ? C.org : C.gld);
+
+      // Giant Rocket Ship lifting off center-right
+      const rx = 186, ry = 34;
+      cv.rect(rx - 14, ry + 20, 28, 46, C.paper);
+      cv.strokeRect(rx - 14, ry + 20, 28, 46, C.ink0);
+      cv.rect(rx - 10, ry + 10, 20, 10, C.org);
+      cv.rect(rx - 5, ry + 2, 10, 8, C.org);
+      cv.rect(rx - 6, ry + 32, 12, 12, C.blu);
+      cv.rect(rx - 4, ry + 34, 4, 4, C.lblH);
+      // Fins
+      cv.rect(rx - 22, ry + 50, 8, 16, C.org);
+      cv.rect(rx + 14, ry + 50, 8, 16, C.org);
+      // Thruster flame plume
+      cv.rect(rx - 10, ry + 66, 20, 16, C.org);
+      cv.rect(rx - 6, ry + 70, 12, 22, C.gld);
+      cv.rect(rx - 3, ry + 78, 6, 22, C.paper);
+      PX.drawSteam(cv, rx - 18, FL - 8, t, C.pap3);
+      PX.drawSteam(cv, rx + 18, FL - 8, t + 0.3, C.pap3);
+
+      PX.drawBot(cv, cast.heroBot, "cheer", cast.heroColor, 268, FL, { scale: 4, hat: cast.heroHat });
+      PX.drawBot(cv, cast.crew[0].bot, "wow", cast.crew[0].color, 132, FL, { scale: 2 });
     }
-    PX.drawSteam(cv, dx + 28, dy - 4, t, C.ink4);
-    PX.drawEmote(cv, "!", dx + 29, dy - 22);
-
-    // Center-Right: Sleek 16-bit Pixel Supercar (Lambo Essenza) zooming right with speed lines!
-    const cx = 148, cy = FL - 26;
-    // Speed lines behind car
-    [[106, cy + 6, 30], [114, cy + 12, 24], [102, cy + 18, 34]].forEach(([sx, sy, sw]) => {
-      cv.rect(sx, sy, sw, 2, isGold || isPaper ? C.ink : C.paper);
-    });
-    // Wedge chassis
-    cv.rect(cx + 8, cy + 8, 86, 12, C.org);
-    cv.rect(cx + 22, cy, 44, 9, C.org);
-    cv.rect(cx + 26, cy + 2, 24, 6, C.ink0); // windshield
-    cv.rect(cx + 28, cy + 3, 8, 2, C.lblH); // glass highlight
-    cv.rect(cx + 8, cy + 8, 86, 2, C.orgH);
-    // Rear wing spoiler
-    cv.rect(cx + 4, cy - 4, 14, 3, C.ink);
-    cv.rect(cx + 8, cy - 1, 3, 9, C.ink);
-    // Headlight & race stripe
-    cv.rect(cx + 86, cy + 10, 8, 4, C.gldH);
-    cv.rect(cx + 20, cy + 15, 62, 2, C.ink);
-    // Wheels
-    cv.circle(cx + 26, cy + 21, 7, C.ink0);
-    cv.circle(cx + 26, cy + 21, 3, C.pap3);
-    cv.circle(cx + 76, cy + 21, 7, C.ink0);
-    cv.circle(cx + 76, cy + 21, 3, C.pap3);
-
-    // Bots cheering/driving
-    PX.drawBot(cv, "rocket", "cheer", "pink", 278, FL, { scale: 3 });
-    PX.drawBot(cv, "terminal", "wow", "lightblue", 114, FL, { scale: 2 });
   } else if (kind === "delegation") {
-    // Conveyor Pipeline with 4 flat subagents carrying PR cards under the Crowned Commander!
     PX.drawPipelineStations(cv, t, -1, !isPaper && !isGold, [60, 126, 192, 258], ["issue", "term", "eye", "rocket"]);
-    // Raised Commander Catwalk
     cv.rect(120, 62, 80, 6, C.org);
     cv.rect(120, 68, 80, 2, C.ink0);
-    PX.drawBot(cv, "terminal", "cheer", "orange", 160, 62, { scale: 4, hat: "crown" });
-    // Subagent crew running the stations below
-    PX.drawBot(cv, "rocket", "walk0", "pink", 60, 128, { scale: 2 });
-    PX.drawBot(cv, "ai-brain", "up", "gold", 126, 128, { scale: 2 });
-    PX.drawBot(cv, "terminal", "type0", "lightblue", 192, 128, { scale: 2 });
-    PX.drawBot(cv, "rocket", "cheer", "green", 258, 128, { scale: 2 });
+    PX.drawBot(cv, cast.heroBot, "cheer", cast.heroColor, 160, 62, { scale: 4, hat: cast.heroHat });
+    PX.drawBot(cv, cast.crew[0].bot, "walk0", cast.crew[0].color, 60, 128, { scale: 2 });
+    PX.drawBot(cv, cast.crew[1].bot, "up", cast.crew[1].color, 126, 128, { scale: 2 });
+    PX.drawBot(cv, cast.crew[2].bot, "type0", cast.crew[2].color, 192, 128, { scale: 2 });
+    PX.drawBot(cv, cast.crew[3].bot, "cheer", cast.crew[3].color, 258, 128, { scale: 2 });
   } else if (kind === "spicy") {
-    // Red-orange alarm console + Wrench-wielding Commander + startled crew (compact vertical framing!)
     const bx = 110, by = FL - 54;
     cv.rect(bx + 3, by + 3, 100, 54, C.ink0);
     cv.rect(bx, by, 100, 54, C.ink2);
@@ -600,47 +719,42 @@ export function renderSlideVignette(canvasEl, kind = "compute", themeKey = "ink"
     const tw = PX.textW("NO SLOP", 2);
     PX.drawPixText(cv, "NO SLOP", bx + Math.round((100 - tw) / 2), by + 9, C.paper, 2);
     cv.rect(bx + 10, by + 27, 80, 20, C.ink0);
-    // Crisp red/gold warning waveform bars inside monitor
     [10, 22, 34, 46, 58, 70].forEach((ox, idx) => {
       const bh = 6 + ((idx * 5) % 10);
       cv.rect(bx + 14 + ox - 8, by + 44 - bh, 6, bh, idx % 2 === 0 ? C.org : C.gld);
     });
-    // Impact lines off both sides of console
     [[96, by + 12, 84, by + 6], [96, by + 24, 82, by + 24], [224, by + 12, 236, by + 6], [224, by + 24, 238, by + 24]].forEach(([x0, y0, x1, y1]) => {
       cv.line(x0, y0, x1, y1, C.org, 2);
     });
     PX.drawEmote(cv, "!", 160, by - 16);
-    PX.drawBot(cv, "terminal", "wrenchUp", "orange", 66, FL, { scale: 4, hat: "crown" });
-    PX.drawBot(cv, "rocket", "wow", "pink", 254, FL - 8, { scale: 3 });
+    PX.drawBot(cv, cast.heroBot, "wrenchUp", cast.heroColor, 66, FL, { scale: 4, hat: cast.heroHat });
+    PX.drawBot(cv, cast.crew[0].bot, "wow", cast.crew[0].color, 254, FL - 8, { scale: 3 });
     [[246, FL - 4, 4], [254, FL - 3, 3], [262, FL - 4, 4]].forEach(([x, y, h]) => cv.rect(x, y, 1, h, C.paper));
   } else if (kind === "joy") {
-    // Hanging lit lightbulb + green check shield + cheering bots
     cv.line(160, 0, 160, 38, C.paper, 2);
     PX.drawLightbulb(cv, 160, 48, true);
     PX.drawCheckShield(cv, 72, 72, true);
     PX.drawCheckShield(cv, 248, 72, true);
-    PX.drawBot(cv, "ai-brain", "jump", "gold", 112, FL - 6, { scale: 3 });
-    PX.drawBot(cv, "terminal", "cheer", "orange", 160, FL, { scale: 4, hat: "crown" });
-    PX.drawBot(cv, "rocket", "jump", "pink", 208, FL - 6, { scale: 3 });
+    PX.drawBot(cv, cast.crew[0].bot, "jump", cast.crew[0].color, 112, FL - 6, { scale: 3 });
+    PX.drawBot(cv, cast.heroBot, "cheer", cast.heroColor, 160, FL, { scale: 4, hat: cast.heroHat });
+    PX.drawBot(cv, cast.crew[1].bot, "jump", cast.crew[1].color, 208, FL - 6, { scale: 3 });
     PX.drawBurst(cv, 160, 48, 0.1, 22);
   } else if (kind === "skills") {
-    // Skill Cards floating cleanly on studio shelf + bots building
     cv.rect(36, 86, 248, 4, isPaper ? C.ink : C.paper);
     [52, 92, 132, 172, 212, 252].forEach((sx, i) => {
       PX.drawSkillCard(cv, sx, 56 - (i % 2) * 8, 22, 26);
     });
-    PX.drawBot(cv, "ai-brain", "up", "gold", 92, FL, { scale: 3 });
-    PX.drawBot(cv, "terminal", "cheer", "orange", 160, FL, { scale: 4, hat: "crown" });
-    PX.drawBot(cv, "rocket", "cheer", "green", 228, FL, { scale: 3 });
+    PX.drawBot(cv, cast.crew[0].bot, "up", cast.crew[0].color, 92, FL, { scale: 3 });
+    PX.drawBot(cv, cast.heroBot, "cheer", cast.heroColor, 160, FL, { scale: 4, hat: cast.heroHat });
+    PX.drawBot(cv, cast.crew[1].bot, "cheer", cast.crew[1].color, 228, FL, { scale: 3 });
   } else {
-    // receipts / default: Shipped PR Cards + Check Shields + Celebrating Crew
     PX.drawCheckShield(cv, 160, 46, true);
     for (let i = 0; i < 4; i++) {
       PX.drawPRCard(cv, 46 + i * 58, 78 + (i % 2) * 8, 42, 26);
     }
-    PX.drawBot(cv, "terminal", "cheer", "orange", 112, FL, { scale: 4, hat: "crown" });
-    PX.drawBot(cv, "terminal", "jump", "lightblue", 174, FL - 6, { scale: 3 });
-    PX.drawBot(cv, "rocket", "cheer", "pink", 226, FL, { scale: 3 });
+    PX.drawBot(cv, cast.heroBot, "cheer", cast.heroColor, 112, FL, { scale: 4, hat: cast.heroHat });
+    PX.drawBot(cv, cast.crew[0].bot, "jump", cast.crew[0].color, 174, FL - 6, { scale: 3 });
+    PX.drawBot(cv, cast.crew[1].bot, "cheer", cast.crew[1].color, 226, FL, { scale: 3 });
   }
 
   cv.commit();
