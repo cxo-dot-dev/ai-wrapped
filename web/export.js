@@ -624,7 +624,7 @@ export async function drawCollectiblePoster(canvas, d, { format = "4:5", themeKe
 
     ctx.fillStyle = t.fg;
     ctx.font = '700 62px "Space Grotesk", -apple-system, sans-serif';
-    ctx.fillText(d.meta.user, rx, artY + 102);
+    ctx.fillText(privacy ? "Builder" : d.meta.user, rx, artY + 102);
 
     ctx.fillStyle = t.muted;
     ctx.font = 'italic 400 28px "Instrument Serif", Georgia, serif';
@@ -702,7 +702,7 @@ export async function drawCollectiblePoster(canvas, d, { format = "4:5", themeKe
   const idY = ruleY + (isTall ? 28 : 20);
   ctx.fillStyle = t.fg;
   ctx.font = `700 ${isTall ? 68 : 60}px "Space Grotesk", -apple-system, sans-serif`;
-  ctx.fillText(d.meta.user, pad, idY + (isTall ? 56 : 48));
+  ctx.fillText(privacy ? "Builder" : d.meta.user, pad, idY + (isTall ? 56 : 48));
 
   drawSwissBadge(ctx, "THE FLEET COMMANDER", W - pad, idY + (isTall ? 16 : 12), {
     bg: t.badgeBg,
@@ -887,7 +887,7 @@ export async function drawCollectiblePoster(canvas, d, { format = "4:5", themeKe
       height: 28,
     });
     const sigItem = d.moments?.spicy?.[0];
-    const sigQ = privacy ? (d.archetype?.tagline || "Ship fast, audit swarms, roast slop on sight.") : (sigItem?.quote || d.archetype?.tagline || "Ship fast, audit swarms, roast slop on sight.");
+    const sigQ = privacy ? (sigItem?.public_quote || d.archetype?.public_tagline || "Ship fast, audit swarms, roast slop on sight.") : (sigItem?.quote || d.archetype?.tagline || "Ship fast, audit swarms, roast slop on sight.");
     const sigMeta = privacy ? `${d.meta?.year || 2026} AI WRAPPED` : `${fmtDateShort(sigItem?.date || "")} · ${(sigItem?.tool || "AI").toUpperCase()}  //  ${(sigItem?.tag || "VERBATIM RECEIPT").toUpperCase()}`;
     ctx.fillStyle = t.cardFg;
     ctx.font = '700 32px "Space Grotesk", -apple-system, sans-serif';
@@ -946,7 +946,7 @@ export async function renderSlideCardCanvas(
   const meta = SLIDE_META[slideId] || { num: "2026", tag: slideId.toUpperCase() };
 
   drawCxoBackground(ctx, W, H, t);
-  const ruleY = drawMasthead(ctx, W, pad, isWide ? 40 : 48, t, `${d.meta.user.toUpperCase()}`, `${meta.num} · ${meta.tag}`);
+  const ruleY = drawMasthead(ctx, W, pad, isWide ? 40 : 48, t, `${(privacy ? "Builder" : d.meta.user).toUpperCase()}`, `${meta.num} · ${meta.tag}`);
 
   const topStart = ruleY + (isWide ? 30 : isTall ? 44 : 32);
   const footerTop = H - 84;
@@ -1032,7 +1032,7 @@ export async function renderSlideCardCanvas(
 
   if (slideId === "cover" || slideId === "cta") {
     const isCta = slideId === "cta";
-    const headline = isCta ? "Your turn. *Drop the receipts.*" : `${d.meta.user}’s *AI Wrapped 2026*`;
+    const headline = isCta ? "Your turn. *Drop the receipts.*" : `${privacy ? "Builder" : d.meta.user}’s *AI Wrapped 2026*`;
     const pxC = make16BitSceneCanvas(resolvedThemeKey, isCta ? "parade" : null);
 
     if (isWide) {
@@ -1113,7 +1113,7 @@ export async function renderSlideCardCanvas(
     }
   } else if (slideId === "compute") {
     const cxPct = Math.round((h.codex_tokens / Math.max(h.total_tokens, 1)) * 100);
-    const clPct = 100 - cxPct;
+    const clPct = h.total_tokens ? 100 - cxPct : 0;
     const vig = makeSpotVignetteCanvas("compute", resolvedThemeKey);
 
     if (isWide) {
@@ -1193,7 +1193,7 @@ export async function renderSlideCardCanvas(
   } else if (slideId === "cost") {
     const c = d.market_cost;
     const cxPct = Math.round((c.codex_usd / Math.max(c.total_usd, 1)) * 100);
-    const clPct = 100 - cxPct;
+    const clPct = c.total_usd ? 100 - cxPct : 0;
     const vig = makeSpotVignetteCanvas("coins", resolvedThemeKey);
 
     if (isWide) {
@@ -1378,7 +1378,7 @@ export async function renderSlideCardCanvas(
       const leftW = 860;
       drawStatRow(
         [
-          { label: "Longest Streak", val: `${h.longest_streak}d`, note: `${fmtDateShort(h.streak_start)} → ${fmtDateShort(h.streak_end)}` },
+          { label: "Longest Streak", val: `${h.longest_streak}d`, note: h.longest_streak ? `${fmtDateShort(h.streak_start)} → ${fmtDateShort(h.streak_end)}` : "No activity recorded" },
           { label: "Year Active", val: `${h.active_days_pct}%`, note: `${r.weekend_active_days} weekend days` },
           { label: "Peak Hour", val: fmtHour(r.peak_hour), note: `${r.codex_late_night_threads} late-night ${r.codex_late_night_threads === 1 ? "run" : "runs"}` },
         ],
@@ -1444,7 +1444,7 @@ export async function renderSlideCardCanvas(
 
       drawStatRow(
         [
-          { label: "Longest Streak", val: `${h.longest_streak} days`, note: `${fmtDateShort(h.streak_start)} → ${fmtDateShort(h.streak_end)}` },
+          { label: "Longest Streak", val: `${h.longest_streak} days`, note: h.longest_streak ? `${fmtDateShort(h.streak_start)} → ${fmtDateShort(h.streak_end)}` : "No activity recorded" },
           { label: "Year Active", val: `${h.active_days_pct}%`, note: `${h.active_days}/${d.meta.days_elapsed} days` },
           { label: "Weekends", val: `${r.weekend_active_days}d`, note: `${r.codex_late_night_threads} midnight ${r.codex_late_night_threads === 1 ? "run" : "runs"}` },
         ],
@@ -2573,7 +2573,7 @@ export async function renderSlideCardCanvas(
     );
     drawChipPanel(
       "SIGNATURE VOCABULARY & COMMANDS",
-      [...d.claude.slash_commands.slice(0, 4).map((c) => `${c.cmd} ×${c.count}`), ...l.top_topics.slice(0, 6).map((x) => x.word)],
+      privacy ? ["Hidden in Privacy Mode"] : [...d.claude.slash_commands.slice(0, 4).map((c) => `${c.cmd} ×${c.count}`), ...l.top_topics.slice(0, 6).map((x) => x.word)],
       pad + colW + 22,
       chipY,
       colW,

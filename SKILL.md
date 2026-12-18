@@ -15,7 +15,7 @@ Generate the user's personal **2026 AI Wrapped** strictly on their local machine
    - `scripts/extract.py` automatically filters unreleased/alpha/EAP model IDs via generic pattern matching — verify the final JSON contains only publicly released model names.
 3. **ZERO Secrets or Sensitive Data:**
    - Never include API keys, bearer tokens, `.env` values, passwords, private emails, or confidential client names in quotes, timeline beats, or repo summaries.
-   - Populate `public_quote` with a clean redacted version whenever a quote references an internal project or private name so Privacy Mode (`P`) works cleanly.
+   - For every curated quote, populate `public_quote` with the original quote if reviewed and safe to share, or a clean redacted version that preserves the joke or sentiment. This keeps funny, spicy, and joyful receipts available in Privacy Mode (`P`). If a quote cannot be safely shared, omit `public_quote`.
 4. **Read-Only Telemetry Access:** Never modify `~/.claude`, `~/.codex`, `~/.cursor`, `~/.gemini`, or any Git repository.
 
 ---

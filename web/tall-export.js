@@ -434,7 +434,7 @@ export async function renderTallSlide(canvas, slideId, d, { themeKey = "auto", p
   if (document.fonts && document.fonts.ready) await document.fonts.ready;
   const sceneOpts = {
     tokensLabel: fmtTokens(h.total_tokens).toUpperCase(),
-    roiLabel: `${d.market_cost?.roi_multiplier || 1}X ROI`,
+    roiLabel: `${d.market_cost?.roi_multiplier ?? 0}X ROI`,
   };
   const [logo, logos] = await Promise.all([
     loadLogo(t.logoVariant),
@@ -486,7 +486,7 @@ export async function renderTallSlide(canvas, slideId, d, { themeKey = "auto", p
     // BOTTOM RECEIPTS (886..1496)
     drawStatStack(ctx, [
       { label: "Tokens Processed", val: fmtTokens(h.total_tokens), note: `${fmtTokens(h.codex_tokens)} Codex + ${fmtTokens(h.claude_tokens)} Claude Code` },
-      { label: "Market API Value", val: fmtUsd(h.api_market_value_usd), note: `${d.market_cost?.roi_multiplier || 1}× subscription arbitrage ROI` },
+      { label: "Market API Value", val: fmtUsd(h.api_market_value_usd), note: `${d.market_cost?.roi_multiplier ?? 0}× subscription arbitrage ROI` },
       { label: `Days Active in ${d.meta?.year || 2026}`, val: `${h.active_days} / ${d.meta?.days_elapsed || 365}`, note: `Unbroken ${h.longest_streak}-day active streak` },
       { label: "Real Shipping Receipts", val: `${fmtInt(h.git_commits)} commits`, note: `Across ${h.repos_shipped} repos · ${h.connected_tools} tools wired` },
     ], PAD, 886, CW, 138, 16, t);
@@ -535,10 +535,10 @@ export async function renderTallSlide(canvas, slideId, d, { themeKey = "auto", p
     ctx.fillStyle = "#FF3707";
     ctx.fillRect(PAD + 22, 514, Math.round(((CW - 44) * cxPct) / 100), 14);
     ctx.fillStyle = "#E7A92C";
-    ctx.fillRect(PAD + 22 + Math.round(((CW - 44) * cxPct) / 100), 514, (CW - 44) - Math.round(((CW - 44) * cxPct) / 100), 14);
+    ctx.fillRect(PAD + 22 + Math.round(((CW - 44) * cxPct) / 100), 514, c.total_usd ? (CW - 44) - Math.round(((CW - 44) * cxPct) / 100) : 0, 14);
     ctx.fillStyle = "rgba(250,250,248,0.8)";
     ctx.font = '600 13px "JetBrains Mono", monospace';
-    ctx.fillText(`CODEX ${fmtUsd(c.codex_usd)} (${cxPct}%)  ·  CLAUDE ${fmtUsd(c.claude_usd)} (${100 - cxPct}%)`, PAD + 22, 558);
+    ctx.fillText(`CODEX ${fmtUsd(c.codex_usd)} (${cxPct}%)  ·  CLAUDE ${fmtUsd(c.claude_usd)} (${c.total_usd ? 100 - cxPct : 0}%)`, PAD + 22, 558);
 
     // 16-bit Coin Vault Vignette
     drawPixelBox(ctx, makeVignette("coins", "gold", sceneOpts), PAD, 620, CW, 298, t, true, 0.72);
@@ -557,13 +557,13 @@ export async function renderTallSlide(canvas, slideId, d, { themeKey = "auto", p
     drawCard(ctx, PAD, 336, CW, 180, t, { topBar: "#FF3707" });
     ctx.fillStyle = t.cardMuted;
     ctx.font = '700 13px "JetBrains Mono", monospace';
-    ctx.fillText("UNBROKEN ACTIVE STREAK", PAD + 20, 374);
+    ctx.fillText("LONGEST ACTIVE STREAK", PAD + 20, 374);
     ctx.fillStyle = "#FF3707";
     ctx.font = '700 84px "Space Grotesk", sans-serif';
     ctx.fillText(`${h.longest_streak} days`, PAD + 20, 460);
     ctx.fillStyle = t.cardMuted;
     ctx.font = '600 15px "JetBrains Mono", monospace';
-    ctx.fillText(`${fmtDateShort(h.streak_start)} → ${fmtDateShort(h.streak_end)}  ·  ${h.active_days_pct}% OF 2026`, PAD + 20, 496);
+    ctx.fillText(h.longest_streak ? `${fmtDateShort(h.streak_start)} → ${fmtDateShort(h.streak_end)}  ·  ${h.active_days_pct}% OF 2026` : "No activity recorded", PAD + 20, 496);
 
     // 52-week heatmap card (26 weeks x 2 rows so squares are BIG & legible in 600px width!)
     drawCard(ctx, PAD, 544, CW, 340, t, { topBar: "#E7A92C" });
@@ -955,7 +955,7 @@ export async function renderTallSlide(canvas, slideId, d, { themeKey = "auto", p
     ctx.fillText("SIGNATURE ACTION VERBS & SLASH COMMANDS", PAD + 18, 1212);
     const chips = [
       ...l.top_verbs.slice(0, 6).map((v) => `${v.verb} · ${v.count}`),
-      ...d.claude.slash_commands.slice(0, 6).map((c) => `${c.cmd} ×${c.count}`),
+      ...(privacy ? [] : d.claude.slash_commands).slice(0, 6).map((c) => `${c.cmd} ×${c.count}`),
     ];
     let cx = PAD + 18, cy = 1236;
     chips.forEach((txt) => {
@@ -1216,7 +1216,7 @@ export async function renderTallSlide(canvas, slideId, d, { themeKey = "auto", p
 
     // Signature Quote Pullout at bottom
     const sigQ = privacy
-      ? (d.archetype?.tagline || "Ship fast, audit swarms, roast slop on sight.")
+      ? (d.moments?.spicy?.[0]?.public_quote || d.archetype?.public_tagline || "Ship fast, audit swarms, roast slop on sight.")
       : (d.moments?.spicy?.[0]?.quote || d.archetype?.tagline || "Ship fast, audit swarms, roast slop on sight.");
     drawCard(ctx, PAD, 1288, CW, 210, t, { fill: "#141412", border: "#FF3707", shadow: "#FF3707" });
     ctx.fillStyle = "#FF3707";

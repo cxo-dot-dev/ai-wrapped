@@ -497,6 +497,7 @@ def collect_codex(home, year, daily, hourly, candidate_prompts):
         # Also check codex history.jsonl for prompts if still empty
         hist_jsonl = os.path.join(codex_home, "history.jsonl")
         if os.path.exists(hist_jsonl):
+            history_sessions = {}
             try:
                 with open(hist_jsonl, "r", encoding="utf-8", errors="ignore") as f:
                     for line in f:
@@ -510,12 +511,25 @@ def collect_codex(home, year, daily, hourly, candidate_prompts):
                         if not dt or dt.year != year:
                             continue
                         dkey = dt.strftime("%Y-%m-%d")
-                        # History alone records prompts, not unique threads; do not inflate thread totals.
                         cp = clean_prompt_text(obj.get("text") or obj.get("prompt") or "")
                         if cp:
                             candidate_prompts.append((cp, dkey, "Codex"))
+                        session_id = obj.get("session_id")
+                        if isinstance(session_id, str) and session_id and session_id not in seen_sessions:
+                            previous = history_sessions.get(session_id)
+                            if previous is None or dt < previous[0]:
+                                history_sessions[session_id] = (dt, cp or "Codex session")
             except Exception:
                 pass
+            for dt, title in history_sessions.values():
+                dkey = dt.strftime("%Y-%m-%d")
+                out["main_threads"] += 1
+                out["daily_counts"][dkey]["direct"] += 1
+                daily[dkey]["cx"] += 1
+                hourly[dt.hour] += 1
+                if 0 <= dt.hour <= 4:
+                    out["late_night_threads"] += 1
+                out["daily_events"][dkey].append((dt, "Codex", title[:80], 0))
 
     # Optional runtime hours, independent of the state database.
     hist_db = find_versioned_db(codex_home, "thread_history")
@@ -879,8 +893,18 @@ def collect_git(home, year, daily, author_hint=None, extra_dirs=None):
                 f"--since={since}", f"--until={until}",
                 "--format=%H%x1f%ad%x1f%an%x1f%b%x1e", "--date=short",
             ]
-            if author_hint:
-                cmd.append(f"--author={author_hint}")
+            identities = []
+            for setting in ("user.email", "user.name"):
+                identity = subprocess.run(
+                    ["git", "-C", rdir, "config", "--get", setting],
+                    capture_output=True, text=True, timeout=2,
+                ).stdout.strip()
+                if identity:
+                    identities.append(identity)
+            if not identities and author_hint:
+                identities.append(author_hint)
+            if identities:
+                cmd.extend(["--fixed-strings", *[f"--author={identity}" for identity in identities]])
             res = subprocess.run(cmd, capture_output=True, text=True, timeout=5)
             if res.returncode != 0:
                 continue
@@ -971,7 +995,7 @@ def analyze_linguistics(candidate_prompts):
     n = max(len(word_lens), 1)
     ling = {
         "prompts_analyzed": len(word_lens),
-        "median_words": int(statistics.median(word_lens)) if word_lens else 14,
+        "median_words": int(statistics.median(word_lens)) if word_lens else 0,
         "short_punchy_pct": round(100.0 * sum(1 for x in word_lens if x <= 15) / n, 1),
         "deep_brief_pct": round(100.0 * sum(1 for x in word_lens if x >= 60) / n, 1),
         "please_pct": round(100.0 * please_n / n, 1),
@@ -1221,8 +1245,8 @@ def extract_all(home, year, user_name, extra_project_dirs=None):
         "cache_saved_usd": cache_saved_usd,
         "est_subscription_usd": est_sub,
         "roi_multiplier": roi,
-        "macbooks_equiv": max(1, round(total_usd / 4000)),
-        "lattes_equiv": max(1, round(total_usd / 7)),
+        "macbooks_equiv": max(0, round(total_usd / 4000)),
+        "lattes_equiv": max(0, round(total_usd / 7)),
     }
 
     archetype = assign_archetype(headline, market_cost, ling, codex)

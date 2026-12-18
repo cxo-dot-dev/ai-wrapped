@@ -245,7 +245,7 @@ function renderCover(d) {
 
       <div class="cover-hero">
         <div class="cover-copy-col">
-          <div class="cover-owner-tag">${escapeHtml(d.meta.user).toUpperCase()}’S YEAR IN AI</div>
+          <div class="cover-owner-tag">${escapeHtml(state.privacy ? "Builder" : d.meta.user).toUpperCase()}’S YEAR IN AI</div>
           <h1 class="cover-title">
             AI Wrapped<br/>
             <span class="accent-red"><em>2026</em></span>
@@ -332,7 +332,7 @@ function renderCompute(d) {
 function renderCost(d) {
   const c = d.market_cost;
   const cxPct = Math.round((c.codex_usd / Math.max(c.total_usd, 1)) * 100);
-  const clPct = 100 - cxPct;
+  const clPct = c.total_usd ? 100 - cxPct : 0;
 
   return `
     <div class="slide-content">
@@ -423,7 +423,7 @@ function renderRhythm(d) {
         <div class="glass-box">
           <div class="stat-label">Longest Streak</div>
           <div class="stat-value accent-gold">${h.longest_streak} days</div>
-          <div class="stat-note">${fmtDateShort(h.streak_start)} → ${fmtDateShort(h.streak_end)}${h.streak_end === r.daily[r.daily.length - 1]?.d ? " (ongoing)" : ""}.</div>
+          <div class="stat-note">${h.longest_streak ? `${fmtDateShort(h.streak_start)} → ${fmtDateShort(h.streak_end)}${h.streak_end === r.daily[r.daily.length - 1]?.d ? " (ongoing)" : ""}.` : "No activity recorded yet."}</div>
         </div>
         <div class="glass-box">
           <div class="stat-label">Peak Build Hour</div>
@@ -811,8 +811,8 @@ function renderWorkstreams(d) {
 function renderLinguistics(d) {
   const l = d.linguistics;
   const verbs = l.top_verbs.slice(0, 6).map((v) => `<span class="chip"><strong>${escapeHtml(v.verb)}</strong> · ${v.count}</span>`).join("");
-  const topics = l.top_topics.slice(0, 10).map((t) => `<span class="chip">${escapeHtml(t.word)}</span>`).join("");
-  const cmds = d.claude.slash_commands.slice(0, 6).map((c) => `<span class="chip"><code>${escapeHtml(c.cmd)}</code> ×${c.count}</span>`).join("");
+  const topics = (state.privacy ? [] : l.top_topics).slice(0, 10).map((t) => `<span class="chip">${escapeHtml(t.word)}</span>`).join("");
+  const cmds = (state.privacy ? [] : d.claude.slash_commands).slice(0, 6).map((c) => `<span class="chip"><code>${escapeHtml(c.cmd)}</code> ×${c.count}</span>`).join("");
 
   return `
     <div class="slide-content">
@@ -844,11 +844,11 @@ function renderLinguistics(d) {
           <div class="stat-label" style="margin-bottom:8px">Favorite Action Verbs</div>
           <div class="pill-cloud">${verbs}</div>
           <div class="stat-label" style="margin:12px 0 8px">Top Slash Commands</div>
-          <div class="pill-cloud">${cmds}</div>
+          <div class="pill-cloud">${state.privacy ? "Hidden in Privacy Mode" : cmds}</div>
         </div>
         <div class="glass-box">
           <div class="stat-label" style="margin-bottom:8px">Signature Prompt Vocabulary</div>
-          <div class="pill-cloud">${topics}</div>
+          <div class="pill-cloud">${state.privacy ? "Hidden in Privacy Mode" : topics}</div>
         </div>
       </div>
     </div>
@@ -1042,7 +1042,7 @@ function renderPosterSlide(d) {
             <h2 class="hero-title" style="font-size:clamp(28px,3.7vw,42px); margin-top:8px">
               <span class="accent-red">${escapeHtml(a.title)}</span>
             </h2>
-            <p class="hero-sub" style="font-size:14.5px; margin-top:8px">${escapeHtml(a.tagline)}</p>
+            <p class="hero-sub" style="font-size:14.5px; margin-top:8px">${escapeHtml(state.privacy ? a.public_tagline || "Ship fast, audit swarms, roast slop on sight." : a.tagline)}</p>
           </div>
 
           <div class="poster-traits-strip">${traitsHtml}</div>

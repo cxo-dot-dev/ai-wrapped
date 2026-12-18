@@ -3,6 +3,7 @@ import datetime
 import json
 import os
 import sqlite3
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -47,5 +48,39 @@ class ReviewTests(unittest.TestCase):
                 self.assertEqual(data['wildest_day']['tokens_total'], 21000000)
                 self.assertEqual(data['wildest_day']['codex_main'], 6)
                 self.assertEqual([row[3] for row in candidates['wildest_day_events']], [2000000,3000000,4000000,5000000,6000000])
+
+    def test_history_only_counts_distinct_sessions(self):
+        with tempfile.TemporaryDirectory() as temp:
+            codex = Path(temp) / 'codex'
+            codex.mkdir()
+            ts = int(datetime.datetime(2026, 7, 27, 11).timestamp())
+            rows = [{'session_id': 'one', 'ts': ts, 'text': 'Review these changes'},
+                    {'session_id': 'one', 'ts': ts + 30, 'text': 'Continue reviewing'},
+                    {'ts': ts + 60, 'text': 'Unidentified session prompt'}]
+            (codex / 'history.jsonl').write_text('\n'.join(map(json.dumps, rows)))
+            with patch.dict(os.environ, {'CODEX_HOME': str(codex), 'CLAUDE_CONFIG_DIR': str(Path(temp)/'missing')}):
+                data, _ = extract_all(temp, 2026, 'Display Name')
+            self.assertEqual(data['headline']['active_days'], 1)
+            self.assertEqual(data['wildest_day']['codex_main'], 1)
+            self.assertEqual(data['wildest_day']['tokens_total'], 0)
+            self.assertEqual(data['market_cost']['macbooks_equiv'], 0)
+            self.assertEqual(data['market_cost']['lattes_equiv'], 0)
+
+    def test_git_identity_independent_of_display_name(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            repo = root / 'Developer' / 'sample'
+            repo.mkdir(parents=True)
+            timestamp = datetime.datetime(2026, 7, 27, 11).astimezone().isoformat()
+            env = {**os.environ, 'GIT_AUTHOR_DATE': timestamp, 'GIT_COMMITTER_DATE': timestamp}
+            def git(*args):
+                subprocess.run(['git', '-C', str(repo), *args], check=True, capture_output=True, env=env)
+            git('init')
+            git('config', 'user.name', 'Alice Example')
+            git('config', 'user.email', 'alice@example.invalid')
+            git('commit', '--allow-empty', '-m', 'Example')
+            with patch.dict(os.environ, {'CODEX_HOME': str(root/'missing-codex'), 'CLAUDE_CONFIG_DIR': str(root/'missing-claude')}):
+                data, _ = extract_all(temp, 2026, 'Display Name')
+            self.assertEqual(data['headline']['git_commits'], 1)
 
 if __name__ == '__main__': unittest.main()

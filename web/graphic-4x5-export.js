@@ -305,7 +305,7 @@ export async function renderGraphic4x5(canvas, slideId, d, { themeKey = "auto", 
 
   const sceneOpts = {
     tokensLabel: fmtTokens(h.total_tokens, true).toUpperCase(),
-    roiLabel: `${d.market_cost?.roi_multiplier || 1}X ROI`,
+    roiLabel: `${d.market_cost?.roi_multiplier ?? 0}X ROI`,
   };
 
   const [cxoLogo, logos] = await Promise.all([loadCxoLogo(p.logo), preloadBrandLogos()]);
@@ -378,19 +378,23 @@ export async function renderGraphic4x5(canvas, slideId, d, { themeKey = "auto", 
     drawPixelFrame(ctx, makeVig("compute", resolvedTheme, sceneOpts), M, 450, CW, 464, p, { borderCol: p.isLight ? "#1B1B18" : "#FAFAF8", shadowOff: 14 });
 
     const splitY = 964, splitH = 112;
-    const tot = Math.max(h.total_tokens || 1, 1);
-    const codexShare = Math.round(((h.codex_tokens || 0) / tot) * 100);
-    const claudeShare = Math.max(0, 100 - codexShare);
-    const visualRatio = Math.max(0.32, Math.min(0.70, (h.codex_tokens || 0) / tot));
-    const leftW = Math.round(CW * visualRatio);
-    const rightW = CW - leftW;
+    const tot = h.total_tokens || 0;
+    const codexRatio = tot ? (h.codex_tokens || 0) / tot : 0;
+    const claudeRatio = tot ? (h.claude_tokens || 0) / tot : 0;
+    const codexShare = Math.round(codexRatio * 100);
+    const claudeShare = Math.round(claudeRatio * 100);
+    const leftW = Math.round(CW * codexRatio);
+    const rightW = Math.round(CW * claudeRatio);
+    const labelSplit = Math.round(CW / 2);
 
     ctx.fillStyle = p.shadow;
     ctx.fillRect(M + 10, splitY + 10, CW, splitH);
     ctx.fillStyle = "#1B1B18";
-    ctx.fillRect(M, splitY, leftW, splitH);
+    ctx.fillRect(M, splitY, CW, splitH);
+    ctx.fillStyle = "#E7A92C";
+    ctx.fillRect(M, splitY, leftW, 14);
     ctx.fillStyle = "#FF3707";
-    ctx.fillRect(M + leftW, splitY, rightW, splitH);
+    ctx.fillRect(M + leftW, splitY, rightW, 14);
     ctx.strokeStyle = p.isLight ? "#1B1B18" : "#FAFAF8";
     ctx.lineWidth = 4;
     ctx.strokeRect(M, splitY, CW, splitH);
@@ -403,12 +407,12 @@ export async function renderGraphic4x5(canvas, slideId, d, { themeKey = "auto", 
     ctx.font = '700 17px "JetBrains Mono", monospace';
     ctx.fillText(`CODEX (${codexShare}%)`, M + 98, splitY + 90);
 
-    drawBrandTile(ctx, logos, "claude", M + leftW + 18, splitY + 28, 56, { border: "#1B1B18", borderWidth: 3 });
+    drawBrandTile(ctx, logos, "claude", M + labelSplit + 18, splitY + 28, 56, { border: "#1B1B18", borderWidth: 3 });
     ctx.fillStyle = "#FAFAF8";
     ctx.font = '700 38px "Space Grotesk", sans-serif';
-    ctx.fillText(fmtTokens(h.claude_tokens), M + leftW + 86, splitY + 60);
+    ctx.fillText(fmtTokens(h.claude_tokens), M + labelSplit + 86, splitY + 60);
     ctx.font = '700 16px "JetBrains Mono", monospace';
-    ctx.fillText(`CLAUDE (${claudeShare}%)`, M + leftW + 86, splitY + 88);
+    ctx.fillText(`CLAUDE (${claudeShare}%)`, M + labelSplit + 86, splitY + 88);
 
     const totalSess = (h.total_sessions_direct || 0) + (h.total_subagents_and_reviews || 0);
     ctx.fillStyle = p.isLight ? "#1B1B18" : "#E7A92C";
@@ -426,7 +430,7 @@ export async function renderGraphic4x5(canvas, slideId, d, { themeKey = "auto", 
     ctx.font = '700 208px "Space Grotesk", sans-serif';
     ctx.fillText(fmtUsd(mc.total_usd || h.api_market_value_usd), M - 8, 340);
 
-    drawStamp(ctx, `${mc.roi_multiplier || 1}× SUB ROI`, W - M - 246, 352, {
+    drawStamp(ctx, `${mc.roi_multiplier ?? 0}× SUB ROI`, W - M - 246, 352, {
       bg: "#FF3707", fg: "#FAFAF8", border: "#1B1B18", angle: -0.06, font: '700 28px "JetBrains Mono", monospace', h: 58,
     });
 
@@ -508,7 +512,7 @@ export async function renderGraphic4x5(canvas, slideId, d, { themeKey = "auto", 
     const sEnd = fmtDateParts(h.streak_end).short;
     ctx.fillStyle = p.muted;
     ctx.font = '700 21px "JetBrains Mono", monospace';
-    ctx.fillText(`${sStart} → ${sEnd}  ·  PEAK ${fmtHour(d.rhythm?.peak_hour)}  ·  ${d.rhythm?.weekend_active_days || 0} WEEKEND DAYS`, M, 1172);
+    ctx.fillText(h.longest_streak ? `${sStart} → ${sEnd}  ·  PEAK ${fmtHour(d.rhythm?.peak_hour)}  ·  ${d.rhythm?.weekend_active_days || 0} WEEKEND DAYS` : "No activity recorded", M, 1172);
 
   // ------------------------------------------------------------------
   // 05 WILDEST DAY — Dynamic Tear-Off Calendar + Logos + 16-Bit Art + 3 Beats
@@ -1086,7 +1090,7 @@ export async function renderGraphic4x5(canvas, slideId, d, { themeKey = "auto", 
     ctx.fillText("Direct. Crisp. Zero fluff.", M, 706);
 
     const rawVerbs = (l.top_verbs || []).slice(0, 5).map((v) => `${(v.verb || "").toUpperCase()} · ${v.count}`);
-    const rawCmds = (d.claude?.slash_commands || []).slice(0, 3).map((c) => (c.cmd || "").toUpperCase());
+    const rawCmds = (privacy ? [] : d.claude?.slash_commands || []).slice(0, 3).map((c) => (c.cmd || "").toUpperCase());
     const chipTexts = [...rawVerbs, ...rawCmds].slice(0, 8);
     const stampCols = [
       { bg: "#1B1B18", fg: "#FAFAF8", a: -0.02 },
@@ -1123,7 +1127,7 @@ export async function renderGraphic4x5(canvas, slideId, d, { themeKey = "auto", 
       date: "",
       tool: "Local logs",
     };
-    const heroQ = privacy ? (hero.public_quote || "[Private prompt]") : hero.quote;
+    const heroQ = privacy && list.length ? (hero.public_quote || "[Private prompt]") : hero.quote;
     const heroTool = matchToolKey(hero.tool) || "claude";
 
     ctx.fillStyle = isSpicy ? "#FF3707" : p.shadow;
@@ -1155,7 +1159,7 @@ export async function renderGraphic4x5(canvas, slideId, d, { themeKey = "auto", 
 
     let ry = 990;
     list.slice(1, 3).forEach((item) => {
-      const qTxt = privacy ? `[${(item.tag || "Receipt").toUpperCase()} — MASKED IN PRIVACY MODE]` : `“${item.quote}”`;
+      const qTxt = `“${privacy ? item.public_quote || "[Private prompt]" : item.quote}”`;
       ctx.fillStyle = "#141412";
       ctx.fillRect(M, ry, CW, 82);
       ctx.strokeStyle = isSpicy ? "#E7A92C" : "#FAFAF8";
@@ -1178,7 +1182,7 @@ export async function renderGraphic4x5(canvas, slideId, d, { themeKey = "auto", 
     drawSafeHeader(ctx, p, idx, total, `UNHINGED GOLD // ${year} SIDE QUESTS`);
 
     const hero = list[0] || { quote: "No matching prompts recorded", date: "", tool: "Local logs", tag: "Side Quest" };
-    const heroQ = privacy ? (hero.public_quote || "[Private prompt]") : hero.quote;
+    const heroQ = privacy && list.length ? (hero.public_quote || "[Private prompt]") : hero.quote;
 
     ctx.fillStyle = "#FF3707";
     ctx.fillRect(M + 12, 162 + 12, CW, 340);
@@ -1206,7 +1210,7 @@ export async function renderGraphic4x5(canvas, slideId, d, { themeKey = "auto", 
     list.slice(1, 4).forEach((item, i) => {
       const c = cardCols[i % 3];
       const qh = 192;
-      const qTxt = privacy ? `[${(item.tag || "Side Quest").toUpperCase()} — MASKED]` : `“${item.quote}”`;
+      const qTxt = `“${privacy ? item.public_quote || "[Private prompt]" : item.quote}”`;
       ctx.fillStyle = "#1B1B18";
       ctx.fillRect(M + 10, qy + 10, CW, qh);
       ctx.fillStyle = c.bg;
@@ -1465,7 +1469,7 @@ export async function renderGraphic4x5(canvas, slideId, d, { themeKey = "auto", 
     const sw = (CW - 28) / 3;
     [
       { k: "TOKENS",    v: fmtTokens(h.total_tokens),           s: "Codex + Claude", c: "#FF3707", bg: "#141412", fg: "#FAFAF8" },
-      { k: "API VALUE", v: fmtUsdShort(h.api_market_value_usd), s: `${d.market_cost?.roi_multiplier || 1}× Sub ROI`, c: "#E7A92C", bg: "#141412", fg: "#FAFAF8" },
+      { k: "API VALUE", v: fmtUsdShort(h.api_market_value_usd), s: `${d.market_cost?.roi_multiplier ?? 0}× Sub ROI`, c: "#E7A92C", bg: "#141412", fg: "#FAFAF8" },
       { k: "ACTIVE",    v: `${h.active_days || 0}d`,            s: `${h.longest_streak || 0}-day streak`, c: "#1B1B18", bg: "#E7A92C", fg: "#1B1B18" },
     ].forEach((st, i) => {
       const bx = M + i * (sw + 14);
@@ -1511,7 +1515,7 @@ export async function renderGraphic4x5(canvas, slideId, d, { themeKey = "auto", 
     });
 
     const sigQuote = privacy
-      ? (d.archetype?.tagline || "Ship fast, audit swarms, roast slop on sight.")
+      ? (d.moments?.spicy?.[0]?.public_quote || d.archetype?.public_tagline || "Ship fast, audit swarms, roast slop on sight.")
       : (d.moments?.spicy?.[0]?.quote || d.archetype?.tagline || "Ship fast, audit swarms, roast slop on sight.");
     ctx.fillStyle = "#FF3707";
     ctx.fillRect(M + 8, 1030 + 8, CW, 146);
