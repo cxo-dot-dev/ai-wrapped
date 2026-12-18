@@ -1077,14 +1077,30 @@ body {
 .rank-main { min-width: 0; }
 .rank-title { font-weight: 700; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
+/* Model titles need room for the harness pill's full border and padding. */
+.model-row .rank-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 7px;
+  white-space: normal;
+  overflow: visible;
+}
+.model-name { min-width: 0; overflow-wrap: anywhere; }
+
 .provider-tag {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  max-width: 100%;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
   font-family: var(--font-mono);
   font-size: 10px;
   padding: 2px 7px;
   border-radius: 4px;
   background: var(--cxo-paper-warm);
   border: 1px solid var(--cxo-ink);
-  margin-left: 7px;
   font-weight: 700;
 }
 
@@ -1866,6 +1882,15 @@ dialog.share-dialog::backdrop {
     grid-template-columns: 1fr;
   }
   .story-deck { min-height: 560px; }
+  .model-row {
+    grid-template-columns: 28px 26px minmax(0, 1fr);
+    row-gap: 5px;
+  }
+  .model-row .rank-val {
+    grid-column: 3;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
   .creator-hints { display: none; }
 }
 
