@@ -3724,8 +3724,8 @@
     ]
   },
   "archetype": {
-    "title": "THE FLEET COMMANDER",
-    "tagline": "You dispatch swarms, audit the output, and ship before dinner.",
+    "title": "THE POLYGLOT MERCENARY",
+    "tagline": "Zero lab loyalty. You pit frontier models against each other and ship with whoever wins the diff.",
     "traits": [
       {
         "label": "Delegation",

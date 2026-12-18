@@ -1025,24 +1025,107 @@ def analyze_linguistics(candidate_prompts):
     return ling, dedup(spicy_cands, 20), dedup(happy_cands, 20), dedup(funny_cands, 20)
 
 
-def assign_archetype(headline, cost, ling, codex):
+def assign_archetype(headline, cost, ling, codex, peak_hour=11, weekend_active=0, unified_models=None):
     deleg = headline["delegation_token_pct"]
     roi = cost["roi_multiplier"]
-    if deleg >= 30 and codex["subagent_unique_names"] >= 10:
-        title = "THE FLEET COMMANDER"
-        tagline = "You don't chat with AI. You dispatch swarms, audit the output, wire up your stack, and ship before dinner."
-    elif roi >= 8.0:
-        title = "THE LAB CFO’S NIGHTMARE"
-        tagline = "You turned a flat-rate subscription into an enterprise compute cluster and kept shipping."
-    elif ling["slop_callouts"] >= 5 or ling["caps_yells"] >= 8:
-        title = "THE SLOP ASSASSIN"
-        tagline = "Zero tolerance for generic AI boilerplate. High taste, sharp prompts, real commits."
-    elif ling["please_pct"] >= 20.0:
-        title = "THE POLITE ARCHITECT"
-        tagline = "When the AI uprising arrives, your manners have already secured you a seat at the table."
-    else:
-        title = "THE POLYGLOT BUILDER"
-        tagline = "You move across frontier models without sentimentality — whatever ships fastest wins."
+    active = max(headline["active_days"], 1)
+    weekend_ratio = weekend_active / active
+    main_threads = max(codex.get("main_threads", 0), 1)
+    late_ratio = codex.get("late_night_threads", 0) / main_threads
+
+    # Reasoning effort intensity
+    eff = codex.get("reasoning_effort_detail") or []
+    eff_tot = sum(e.get("tokens", 0) for e in eff) or 1
+    eff_high = sum(e.get("tokens", 0) for e in eff if e.get("effort") in ("ultra", "persistent", "xhigh", "high"))
+    high_effort_pct = (100.0 * eff_high / eff_tot) if eff else 0.0
+
+    # Multi-lab balance (peaks near 50/50 split between Codex & Claude)
+    tot_tok = max(headline["total_tokens"], 1)
+    codex_share = headline["codex_tokens"] / tot_tok
+    claude_share = headline["claude_tokens"] / tot_tok
+    balance = min(codex_share, claude_share) * 2.0  # 0.0 (mono-lab) .. 1.0 (50/50)
+    top_marathon = (codex.get("marathons") or [{}])[0].get("tokens", 0)
+
+    # Score 14 distinct personality-driven archetypes so heavy multi-agent users
+    # don't all collapse into the same generic label.
+    candidates = [
+        (
+            (38 if peak_hour in (22, 23, 0, 1, 2, 3, 4) else 0) + min(45, late_ratio * 160) + min(20, ling.get("sleep_handoffs", 0) * 8),
+            "THE 2 A.M. DEPLOYER",
+            "Your best commits happen after everyone else closed their laptop. Your agents have never seen daylight.",
+        ),
+        (
+            (46 if peak_hour in (5, 6, 7, 8) else 0) + min(30, headline["longest_streak"] * 0.7),
+            "THE DAWN PATROL",
+            "Shipping PRs before sunrise while the rest of the industry is still hitting snooze.",
+        ),
+        (
+            min(85, max(0, (weekend_ratio - 0.20) * 420)) + (15 if weekend_active >= 40 else 0),
+            "THE WEEKEND FOUNDER",
+            "Saturdays and Sundays are just uninterrupted shipping sprints with zero calendar invites.",
+        ),
+        (
+            min(50, ling["slop_callouts"] * 5.5) + min(35, ling["caps_yells"] * 3.5) + (12 if ling["please_pct"] < 5.0 else 0),
+            "THE SLOP ASSASSIN",
+            "Zero tolerance for generic AI boilerplate. High taste, sharp ALL-CAPS interventions, real commits.",
+        ),
+        (
+            (42 if ling["median_words"] <= 12 and ling["prompts_analyzed"] >= 30 else 0)
+            + min(38, max(0, (ling["short_punchy_pct"] - 45) * 1.4))
+            + min(15, headline["git_commits"] / 150),
+            "THE ONE-LINER SNIPER",
+            "Why write a 3-page PRD when six surgical words and an Enter key ship the whole feature?",
+        ),
+        (
+            (40 if ling["median_words"] >= 32 else 0) + min(45, max(0, (ling["deep_brief_pct"] - 18) * 1.8)),
+            "THE SPEC WHISPERER",
+            "You feed models crisp architecture briefs and watch them one-shot entire features cleanly.",
+        ),
+        (
+            min(60, ling["please_pct"] * 3.0) + min(35, ling["thanks_pct"] * 5.0),
+            "THE POLITE ARCHITECT",
+            "When the AI uprising arrives, your manners have already secured you a corner office.",
+        ),
+        (
+            min(55, ling["exclaim_bursts"] * 2.2) + min(35, ling.get("trust_moments", 0) * 9.0),
+            "THE HYPE DIRECTOR",
+            "Half ruthless editor, half biggest cheerleader — when the model nails it, everyone in the room hears about it.",
+        ),
+        (
+            min(65, max(0, (high_effort_pct - 55) * 2.2)) + (20 if codex.get("tokens_total", 0) >= 15e9 else 0),
+            "THE ULTRA-THINK MAXIMALIST",
+            "You never once asked a model to keep it quick. Every button deserves a PhD dissertation.",
+        ),
+        (
+            min(55, balance * 65) + min(30, len(unified_models or []) * 5.5),
+            "THE POLYGLOT MERCENARY",
+            "Zero lab loyalty. You pit frontier models against each other and ship with whoever wins the diff.",
+        ),
+        (
+            min(50, headline["skills_installed"] * 1.6) + min(40, headline["connected_tools"] * 2.0),
+            "THE PERSONAL OS ARCHITECT",
+            "You didn't just use AI tools — you wired your whole machine into a custom-built studio.",
+        ),
+        (
+            min(60, headline["git_commits"] / 35.0) + min(30, headline["repos_shipped"] * 1.4),
+            "THE COMMIT MACHINE",
+            "Not token theater — pure shipping velocity measured in thousands of merged diffs.",
+        ),
+        (
+            min(55, roi * 4.5) + min(35, cost["total_usd"] / 1400.0),
+            "THE LAB CFO’S NIGHTMARE",
+            "You turned flat-rate subscriptions into a private supercomputer and never looked back.",
+        ),
+        (
+            min(50, top_marathon / 35e6) + min(35, headline["longest_streak"] * 0.65),
+            "THE MARATHON BUILDER",
+            "While others bounce between toy prompts, you lock into billion-token threads until it ships.",
+        ),
+    ]
+
+    # Pick highest-scoring distinct archetype
+    candidates.sort(key=lambda x: x[0], reverse=True)
+    _, title, tagline = candidates[0]
 
     return {
         "title": title,
@@ -1249,7 +1332,15 @@ def extract_all(home, year, user_name, extra_project_dirs=None):
         "lattes_equiv": max(0, round(total_usd / 7)),
     }
 
-    archetype = assign_archetype(headline, market_cost, ling, codex)
+    archetype = assign_archetype(
+        headline,
+        market_cost,
+        ling,
+        codex,
+        peak_hour=peak_hour,
+        weekend_active=weekend_active,
+        unified_models=unified,
+    )
 
     data = {
         "meta": {
