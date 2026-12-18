@@ -1,6 +1,6 @@
-// Dynamic user-seeded copy & 16-bit scene profile helpers
-// Ensures every user gets fresh, varied jokes/headlines AND a unique 16-bit mascot/scene
-// while honoring any custom copy or visuals written by the agent in wrapped-2026.json.
+// Slide copy & 16-bit scene profile helpers
+// Custom jokes/headlines are authored freely by the AI agent in wrapped-2026.json under `copy`.
+// When a `copy` field is omitted, falls back to clean, neutral, data-driven text (no canned jokes).
 
 function hashStr(s) {
   let h = 2166136261;
@@ -21,84 +21,23 @@ function fmtTokShort(n, compact = false) {
 
 export function getSlideCopy(d) {
   const h = d?.headline || {};
-  const ling = d?.linguistics || {};
   const year = d?.meta?.year || 2026;
-  const daysEl = d?.meta?.days_elapsed || 365;
-  const daysOff = Math.max(0, daysEl - (h.active_days || 0));
   const topCrew = (d?.codex?.subagent_top_spenders?.[0] || d?.codex?.subagent_cast?.[0] || {});
-  const crewName = topCrew.name || "Your lead agent";
+  const crewName = topCrew.name || "Your top subagent";
   const crewTok = fmtTokShort(topCrew.tokens || 0);
-
-  const seed = hashStr(`${d?.meta?.user || ""}|${d?.archetype?.title || ""}|${h.total_tokens || 0}|${h.git_commits || 0}`);
-  const pick = (arr, salt = 0) => arr[(seed + salt * 7) % arr.length];
   const custom = d?.copy || {};
 
   return {
-    compute_headline: custom.compute_headline || pick([
-      "Your fans never once spun down.",
-      "Laptop on life support since spring.",
-      "Half a datacenter in a backpack.",
-      "Certified thermal-throttling legend.",
-      "Silicon pushed well past its warranty.",
-      "That battery health number is classified.",
-      "Your CPU earned a sabbatical.",
-    ], 1),
-    cost_headline: custom.cost_headline || pick([
-      "Flat-rate pricing was a mistake (for them).",
-      "You turned a subscription into a compute heist.",
-      "Somewhere a billing alert just tripped.",
-      "The best arbitrage trade of the year.",
-      "Enterprise token burn. Indie invoice.",
-      "You definitely voided the unit economics.",
-    ], 2),
-    rhythm_headline: custom.rhythm_headline || pick([
-      daysOff <= 60 ? `Only ${daysOff} days off. Touch grass? Never heard of it.` : `${h.active_days_pct || 0}% of ${year} spent shipping.`,
-      daysOff <= 60 ? `Only ${daysOff} quiet days all year.` : `Showed up ${h.active_days || 0} days in ${year}.`,
-      "Consistent enough to set a cron job by.",
-      `Your keyboard barely cooled down all ${year}.`,
-    ], 3),
-    eras_headline: custom.eras_headline || pick([
-      "Zero nostalgia. Whatever ships wins.",
-      "New model drops, old habit dies.",
-      "Your tool stack never sat still.",
-      "Built across distinct model eras.",
-    ], 4),
-    effort_headline: custom.effort_headline || pick([
-      "You never asked a model to keep it brief.",
-      "Max reasoning, zero chill.",
-      "Fast mode collected dust all year.",
-      "Deep thought on every single diff.",
-    ], 5),
-    effort_punchline: custom.effort_punchline || pick([
-      "You paid for the whole context window, you’re using it.",
-      "Even the one-line tweaks got a dissertation.",
-      "No shortcuts, no shallow answers.",
-      "Every button earned maximum thinking tokens.",
-    ], 6),
-    delegation_headline: custom.delegation_headline || pick([
-      "Why code solo when you can dispatch a platoon?",
-      "More background agents than human coworkers.",
-      "You turned prompts into a staffed org chart.",
-      "Delegation at industrial scale.",
-      "Hands off the keyboard, fleet on the clock.",
-    ], 7),
-    crew_punchline: custom.crew_punchline || pick([
-      `${crewName} carried ${crewTok} tokens and never asked for equity.`,
-      `${crewName} clocked ${crewTok} tokens without a single coffee break.`,
-      `Put ${crewName} on the cap table already (${crewTok} tokens).`,
-      `${crewName} did the heavy lifting (${crewTok} tokens) while you shipped.`,
-    ], 8),
-    workstreams_headline: custom.workstreams_headline || pick([
-      "Your real org chart.",
-      "The repos that ate your year.",
-      "Where the tokens actually went.",
-      "What you obsessed over all year.",
-    ], 9),
-    linguistics_headline: custom.linguistics_headline || (
-      (ling.please_pct || 0) >= 18
-        ? pick(["Polite enough to survive the singularity.", "Manners intact, diffs merged."], 10)
-        : pick(["Short prompts. Fast diffs. Zero fluff.", "Direct. Surgical. No filler.", "High standards, sharper prompts."], 10)
-    ),
+    compute_headline: custom.compute_headline || `${fmtTokShort(h.total_tokens || 0)} local tokens processed in ${year}.`,
+    cost_headline: custom.cost_headline || `Estimated ${year} API market value.`,
+    rhythm_headline: custom.rhythm_headline || `${h.active_days_pct || 0}% of ${year} spent building.`,
+    eras_headline: custom.eras_headline || `How your ${year} tool stack evolved.`,
+    effort_headline: custom.effort_headline || `Reasoning effort across your ${year} sessions.`,
+    effort_punchline: custom.effort_punchline || `Token share by reasoning effort tier.`,
+    delegation_headline: custom.delegation_headline || `${h.delegation_token_pct || 0}% of compute ran in background agents.`,
+    crew_punchline: custom.crew_punchline || `${crewName} led your subagent roster with ${crewTok} tokens.`,
+    workstreams_headline: custom.workstreams_headline || `Top projects in ${year}.`,
+    linguistics_headline: custom.linguistics_headline || `Your ${year} prompting fingerprint.`,
   };
 }
 
@@ -129,7 +68,7 @@ export function getSceneOpts(d) {
     skyMood: v.sky_mood || pick(moods, 4),
     wildestScene: v.wildest_scene || pick(wildestKinds, 5),
     tokensLabel: fmtTokShort(h.total_tokens || 0, true).toUpperCase(),
-    roiLabel: `${d?.market_cost?.roi_multiplier || 1}X ROI`,
+    roiLabel: `${d?.market_cost?.roi_multiplier ?? 0}X ROI`,
     wildestLabel,
     yearLabel: `${d?.meta?.year || 2026} SHIPPED`,
   };

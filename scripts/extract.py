@@ -1128,9 +1128,9 @@ def analyze_linguistics(candidate_prompts):
     return ling, dedup(spicy_cands, 20), dedup(happy_cands, 20), dedup(funny_cands, 20)
 
 
-def build_dynamic_copy_and_visuals(user_name, year, days_elapsed, headline, market_cost, ling, codex, archetype, peak_hour):
-    """Generate unique, user-seeded jokes/headlines and 16-bit scene visuals so
-    every person's AI Wrapped feels bespoke rather than recycling one template."""
+def build_default_visuals(user_name, headline, archetype, peak_hour):
+    """Pick a deterministic, user-unique 16-bit mascot and scene profile so every
+    person gets distinct artwork out of the box (freely customizable by the agent)."""
     seed_src = f"{user_name}|{archetype.get('title','')}|{headline.get('total_tokens',0)}|{headline.get('git_commits',0)}"
     seed = sum((i + 1) * ord(ch) for i, ch in enumerate(seed_src))
 
@@ -1138,83 +1138,6 @@ def build_dynamic_copy_and_visuals(user_name, year, days_elapsed, headline, mark
         return options[(seed + salt * 7) % len(options)]
 
     title_u = (archetype.get("title") or "").upper()
-    days_off = max(0, days_elapsed - headline.get("active_days", 0))
-    top_crew = ((codex.get("subagent_top_spenders") or codex.get("subagent_cast") or [{}])[0]).get("name") or "Your lead agent"
-    top_crew_tok = ((codex.get("subagent_top_spenders") or codex.get("subagent_cast") or [{}])[0]).get("tokens") or 0
-    if top_crew_tok >= 1e9:
-        tok_str = f"{top_crew_tok / 1e9:.2f}B"
-    elif top_crew_tok >= 1e6:
-        tok_str = f"{top_crew_tok / 1e6:.0f}M"
-    else:
-        tok_str = f"{top_crew_tok:,}"
-
-    compute_lines = [
-        "Your fans never once spun down.",
-        "Laptop on life support since spring.",
-        "Half a datacenter in a backpack.",
-        "Certified thermal-throttling legend.",
-        "Silicon pushed well past its warranty.",
-        "That battery health number is classified.",
-        "Your CPU earned a sabbatical.",
-    ]
-    cost_lines = [
-        "Flat-rate pricing was a mistake (for them).",
-        "You turned a subscription into a compute heist.",
-        "Somewhere a billing alert just tripped.",
-        "The best arbitrage trade of the year.",
-        "Enterprise token burn. Indie invoice.",
-        "You definitely voided the unit economics.",
-    ]
-    rhythm_lines = [
-        f"Only {days_off} days off. Touch grass? Never heard of it." if days_off <= 60 else f"{headline.get('active_days_pct', 0)}% of {year} spent shipping.",
-        f"Only {days_off} quiet days all year." if days_off <= 60 else f"Showed up {headline.get('active_days', 0)} days in {year}.",
-        f"Consistent enough to set a cron job by.",
-        f"Your keyboard barely cooled down all {year}.",
-    ]
-    eras_lines = [
-        "Zero nostalgia. Whatever ships wins.",
-        "New model drops, old habit dies.",
-        "Your tool stack never sat still.",
-        "Built across distinct model eras.",
-    ]
-    effort_headlines = [
-        "You never asked a model to keep it brief.",
-        "Max reasoning, zero chill.",
-        "Fast mode collected dust all year.",
-        "Deep thought on every single diff.",
-    ]
-    effort_punchlines = [
-        "You paid for the whole context window, you’re using it.",
-        "Even the one-line tweaks got a dissertation.",
-        "No shortcuts, no shallow answers.",
-        "Every button earned maximum thinking tokens.",
-    ]
-    delegation_lines = [
-        "Why code solo when you can dispatch a platoon?",
-        "More background agents than human coworkers.",
-        "You turned prompts into a staffed org chart.",
-        "Delegation at industrial scale.",
-        "Hands off the keyboard, fleet on the clock.",
-    ]
-    crew_lines = [
-        f"{top_crew} carried {tok_str} tokens and never asked for equity.",
-        f"{top_crew} clocked {tok_str} tokens without a single coffee break.",
-        f"Put {top_crew} on the cap table already ({tok_str} tokens).",
-        f"{top_crew} did the heavy lifting ({tok_str} tokens) while you shipped.",
-    ]
-    workstream_lines = [
-        "Your real org chart.",
-        "The repos that ate your year.",
-        "Where the tokens actually went.",
-        "What you obsessed over all year.",
-    ]
-    ling_lines = (
-        ["Polite enough to survive the singularity.", "Manners intact, diffs merged."]
-        if ling.get("please_pct", 0) >= 18
-        else ["Short prompts. Fast diffs. Zero fluff.", "Direct. Surgical. No filler.", "High standards, sharper prompts."]
-    )
-
-    # Unique 16-bit mascot & atmosphere per user (never identical for everyone!)
     bots = ["terminal", "ai-brain", "rocket"]
     colors = ["orange", "pink", "gold", "lightblue", "green"]
     hats = ["crown", "hardhat", "wizard", "cap", "halo", "antennae", "lamp"]
@@ -1239,19 +1162,7 @@ def build_dynamic_copy_and_visuals(user_name, year, days_elapsed, headline, mark
         sky_mood = pick(["midnight", "sunrise", "dusk", "blueprint"], 3)
         hero_hat = pick(hats, 5)
 
-    copy = {
-        "compute_headline": pick(compute_lines, 1),
-        "cost_headline": pick(cost_lines, 2),
-        "rhythm_headline": pick(rhythm_lines, 3),
-        "eras_headline": pick(eras_lines, 4),
-        "effort_headline": pick(effort_headlines, 5),
-        "effort_punchline": pick(effort_punchlines, 6),
-        "delegation_headline": pick(delegation_lines, 7),
-        "crew_punchline": pick(crew_lines, 8),
-        "workstreams_headline": pick(workstream_lines, 9),
-        "linguistics_headline": pick(ling_lines, 10),
-    }
-    visuals = {
+    return {
         "seed": seed,
         "hero_bot": pick(bots, 11),
         "hero_color": pick(colors, 13),
@@ -1259,7 +1170,6 @@ def build_dynamic_copy_and_visuals(user_name, year, days_elapsed, headline, mark
         "sky_mood": sky_mood,
         "wildest_scene": pick(wildest_scenes, 17),
     }
-    return copy, visuals
 
 
 def assign_archetype(headline, cost, ling, codex, peak_hour=11, weekend_active=0, unified_models=None):
@@ -1583,14 +1493,9 @@ def extract_all(home, year, user_name, extra_project_dirs=None):
         weekend_active=weekend_active,
         unified_models=unified,
     )
-    copy_bundle, visuals_bundle = build_dynamic_copy_and_visuals(
+    visuals_bundle = build_default_visuals(
         user_name,
-        year,
-        days_elapsed,
         headline,
-        market_cost,
-        ling,
-        codex,
         archetype,
         peak_hour,
     )
@@ -1650,7 +1555,7 @@ def extract_all(home, year, user_name, extra_project_dirs=None):
         },
         "git": git_data,
         "archetype": archetype,
-        "copy": copy_bundle,
+        "copy": {},
         "visuals": visuals_bundle,
     }
 
