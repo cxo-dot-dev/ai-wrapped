@@ -12,6 +12,7 @@ Privacy guarantees:
 import argparse
 import collections
 import datetime
+import email.utils
 import functools
 import glob
 import http.server
@@ -217,6 +218,28 @@ def parse_iso(s):
         return None
     try:
         return datetime.datetime.fromisoformat(s.replace("Z", "+00:00")).astimezone().replace(tzinfo=None)
+    except Exception:
+        return None
+
+
+def parse_cursor_timestamp(value):
+    """Parse numeric epochs, ISO-8601 strings, or Git/RFC-2822 dates into naive local datetimes."""
+    dt = ts_to_dt(value)
+    if dt is not None:
+        return dt
+    if not isinstance(value, str):
+        return None
+    s = value.strip()
+    if not s:
+        return None
+    dt = parse_iso(s)
+    if dt is not None:
+        return dt
+    try:
+        dt = email.utils.parsedate_to_datetime(s)
+        if dt.tzinfo is not None:
+            dt = dt.astimezone().replace(tzinfo=None)
+        return dt
     except Exception:
         return None
 
@@ -795,20 +818,47 @@ def collect_cursor_and_ag(home, year, daily):
     ag_runs = collections.Counter()
 
     # Cursor AI tracking DB
+    # Older Cursor builds stored commitTimestamp; current builds use commitDate
+    # (Git date text, nullable on older rows) and scoredAt (epoch ms), with a
+    # composite primary key of (commitHash, branchName).
     cur_db = os.path.join(home, ".cursor", "ai-tracking", "ai-code-tracking.db")
     if os.path.exists(cur_db):
+        conn = None
         try:
             conn = open_ro_sqlite(cur_db)
             tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
             if "scored_commits" in tables:
-                for (ts,) in conn.execute("SELECT commitTimestamp FROM scored_commits").fetchall():
-                    dt = ts_to_dt(ts)
-                    if dt and dt.year == year:
-                        cursor_commits[dt.strftime("%Y-%m")] += 1
-                        daily[dt.strftime("%Y-%m-%d")]["cu"] += 1
-            conn.close()
+                cols = {r[1] for r in conn.execute("PRAGMA table_info(scored_commits)").fetchall()}
+                ts_cols = [c for c in ("commitTimestamp", "commitDate", "scoredAt") if c in cols]
+                if ts_cols:
+                    has_hash = "commitHash" in cols
+                    select_cols = (["commitHash"] if has_hash else []) + ts_cols
+                    order_clause = " ORDER BY scoredAt ASC" if "scoredAt" in cols else ""
+                    seen_hashes = set()
+                    for row in conn.execute(
+                        f"SELECT {', '.join(select_cols)} FROM scored_commits{order_clause}"
+                    ).fetchall():
+                        commit_hash = row[0] if has_hash else None
+                        ts_vals = row[1:] if has_hash else row
+                        dt = None
+                        for val in ts_vals:
+                            dt = parse_cursor_timestamp(val)
+                            if dt is not None:
+                                break
+                        if dt is None:
+                            continue
+                        if commit_hash:
+                            if commit_hash in seen_hashes:
+                                continue
+                            seen_hashes.add(commit_hash)
+                        if dt.year == year:
+                            cursor_commits[dt.strftime("%Y-%m")] += 1
+                            daily[dt.strftime("%Y-%m-%d")]["cu"] += 1
         except Exception:
             pass
+        finally:
+            if conn is not None:
+                conn.close()
 
     # Antigravity CLI conversations
     for base in [
