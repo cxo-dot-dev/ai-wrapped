@@ -7,6 +7,7 @@
 // Strict flat Pantone CXO grounds (Ink / Paper / Cobalt / Gold — ZERO full-red backgrounds, ZERO gradients!)
 
 import { renderFleetScene, renderSlideVignette } from "./px-scenes.js";
+import { cursorActivity, cursorEras } from "./cursor.js";
 import { invaderCells, invaderInk } from "./invader.js";
 import { preloadBrandLogos, drawBrandTile, providerToBrandKey, matchToolKey } from "./logo-canvas.js";
 
@@ -485,7 +486,7 @@ export async function renderTallSlide(canvas, slideId, d, { themeKey = "auto", p
 
     // BOTTOM RECEIPTS (886..1496)
     drawStatStack(ctx, [
-      { label: "Tokens Processed", val: fmtTokens(h.total_tokens), note: `${fmtTokens(h.codex_tokens)} Codex + ${fmtTokens(h.claude_tokens)} Claude Code` },
+      { label: "Tokens Processed", val: fmtTokens(h.total_tokens), note: d.cursor ? `${fmtTokens(h.cursor_tokens)} via Cursor` : `${fmtTokens(h.codex_tokens)} Codex + ${fmtTokens(h.claude_tokens)} Claude Code` },
       { label: "Market API Value", val: fmtUsd(h.api_market_value_usd), note: `${d.market_cost?.roi_multiplier || 1}× subscription arbitrage ROI` },
       { label: `Days Active in ${d.meta?.year || 2026}`, val: `${h.active_days} / ${d.meta?.days_elapsed || 365}`, note: `Unbroken ${h.longest_streak}-day active streak` },
       { label: "Real Shipping Receipts", val: `${fmtInt(h.git_commits)} commits`, note: `Across ${h.repos_shipped} repos · ${h.connected_tools} tools wired` },
@@ -498,20 +499,20 @@ export async function renderTallSlide(canvas, slideId, d, { themeKey = "auto", p
     drawCard(ctx, PAD, 340, CW, 240, t, { fill: "#1B1B18", border: "#FAFAF8", topBar: "#E7A92C" });
     ctx.fillStyle = "rgba(250,250,248,0.65)";
     ctx.font = '700 13px "JetBrains Mono", monospace';
-    ctx.fillText("TOTAL LOCAL TOKENS PROCESSED", PAD + 22, 382);
+    ctx.fillText(d.cursor ? "TOTAL TOKENS INCLUDING CACHE" : "TOTAL LOCAL TOKENS PROCESSED", PAD + 22, 382);
     ctx.fillStyle = "#E7A92C";
     ctx.font = '700 112px "Space Grotesk", sans-serif';
     ctx.fillText(fmtTokens(h.total_tokens), PAD + 20, 502);
     ctx.fillStyle = "#FAFAF8";
     ctx.font = '500 18px "Space Grotesk", sans-serif';
-    ctx.fillText(`Codex ${fmtTokens(h.codex_tokens)}  ·  Claude Code ${fmtTokens(h.claude_tokens)}`, PAD + 22, 548);
+    ctx.fillText(`Codex ${fmtTokens(h.codex_tokens)}  ·  Claude Code ${fmtTokens(h.claude_tokens)}${d.cursor ? `  ·  Cursor ${fmtTokens(h.cursor_tokens)}` : ""}`, PAD + 22, 548, CW - 44);
 
     // 16-bit Compute Rack Vignette right in center crop
     drawPixelBox(ctx, makeVignette("compute", "indigo", sceneOpts), PAD, 616, CW, 298, t, true, 0.72);
 
     // 3 Stacked Stat Cards below
     drawStatStack(ctx, [
-      { label: "Codex Agent Runtime", val: `${fmtInt(h.agent_runtime_hours)} hrs`, note: `${h.agent_runtime_days} full 24-hour days (~40 workweeks of AI labor)` },
+      { label: "Codex Agent Runtime", val: `${fmtInt(h.agent_runtime_hours)} hrs`, note: `${h.agent_runtime_days} full 24-hour days ${d.cursor ? "" : "(~40 workweeks of AI labor)"}` },
       { label: "Claude Output Generated", val: fmtTokens(h.claude_output_tokens), note: `Roughly ${fmtInt(h.novels_written_equiv)} full-length novels of generated output` },
       { label: "Total Sessions & Spawns", val: fmtInt(h.total_sessions_direct + h.total_subagents_and_reviews), note: `${fmtInt(h.total_sessions_direct)} direct + ${fmtInt(h.total_subagents_and_reviews)} subagents & reviews` },
     ], PAD, 954, CW, 162, 20, t);
@@ -524,7 +525,7 @@ export async function renderTallSlide(canvas, slideId, d, { themeKey = "auto", p
     drawCard(ctx, PAD, 336, CW, 250, t, { fill: "#1B1B18", border: "#1B1B18", topBar: "#FF3707" });
     ctx.fillStyle = "#E7A92C";
     ctx.font = '700 13px "JetBrains Mono", monospace';
-    ctx.fillText("ESTIMATED 2026 MARKET API TAB", PAD + 22, 378);
+    ctx.fillText(d.cursor ? "ESTIMATE FOR CODEX AND CLAUDE CODE" : "ESTIMATED 2026 MARKET API TAB", PAD + 22, 378);
     ctx.fillStyle = "#FAFAF8";
     ctx.font = '700 102px "Space Grotesk", sans-serif';
     ctx.fillText(fmtUsd(c.total_usd), PAD + 20, 486);
@@ -696,7 +697,7 @@ export async function renderTallSlide(canvas, slideId, d, { themeKey = "auto", p
     drawCard(ctx, PAD, 344, CW, 636, t);
     const maxCx = Math.max(...d.eras.map((m) => m.codex_main), 1);
     const maxCl = Math.max(...d.eras.map((m) => m.claude_cli + m.claude_sessions * 4), 1);
-    const maxCu = Math.max(...d.eras.map((m) => Math.min(m.cursor_commits, 500)), 1);
+    const maxCu = Math.max(...d.eras.map(cursorActivity), 1);
     const maxAg = Math.max(...d.eras.map((m) => m.antigravity), 1);
 
     d.eras.forEach((m, i) => {
@@ -708,7 +709,7 @@ export async function renderTallSlide(canvas, slideId, d, { themeKey = "auto", p
       const barX = PAD + 68;
       const barMaxW = CW - 90;
       const sCl = Math.round(((m.claude_cli + m.claude_sessions * 4) / maxCl) * (barMaxW * 0.30));
-      const sCu = Math.round((Math.min(m.cursor_commits, 500) / maxCu) * (barMaxW * 0.22));
+      const sCu = Math.round((cursorActivity(m) / maxCu) * (barMaxW * 0.22));
       const sCx = Math.round((m.codex_main / maxCx) * (barMaxW * 0.32));
       const sAg = Math.round((m.antigravity / maxAg) * (barMaxW * 0.16));
 
@@ -725,7 +726,7 @@ export async function renderTallSlide(canvas, slideId, d, { themeKey = "auto", p
     });
 
     // Bottom 3 Era Cards
-    drawStatStack(ctx, [
+    drawStatStack(ctx, d.cursor ? cursorEras(d.eras, fmtTokens) : [
       { label: "Q1 · Jan – Mar", val: "Claude + Cursor", note: "2,051 Claude CLI prompts alongside heavy Cursor Composer shipping" },
       { label: "Q2–Q3 · Apr – Sep", val: "Codex 10× Ascent", note: "Codex grows 10× while OpenClaw spins up in July" },
       { label: "Q4 · Oct – Dec", val: "Parallel Fleet", note: "229 Codex/mo + 548 Claude sessions in Nov + 103 Antigravity in Dec" },
@@ -1147,7 +1148,7 @@ export async function renderTallSlide(canvas, slideId, d, { themeKey = "auto", p
     // 3 hero stats
     const sw = (CW - 20) / 3;
     [
-      { k: "TOKENS", v: fmtTokens(h.total_tokens), s: "Codex+Claude", c: "#FF3707" },
+      { k: "TOKENS", v: fmtTokens(h.total_tokens), s: d.cursor ? "Incl. Cursor" : "Codex+Claude", c: "#FF3707" },
       { k: "API VALUE", v: fmtUsdCompact(h.api_market_value_usd), s: `${d.market_cost.roi_multiplier}× ROI`, c: "#E7A92C" },
       { k: "ACTIVE", v: `${h.active_days}d`, s: `${h.longest_streak}d streak`, c: "#FAFAF8" },
     ].forEach((st, i) => {

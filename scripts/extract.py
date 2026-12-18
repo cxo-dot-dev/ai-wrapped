@@ -11,6 +11,7 @@ Privacy guarantees:
 """
 import argparse
 import collections
+import csv
 import datetime
 import functools
 import glob
@@ -25,6 +26,8 @@ import subprocess
 import sys
 import threading
 import webbrowser
+from decimal import Decimal
+from pathlib import Path
 
 
 # Generic filter to exclude unreleased, alpha, EAP, internal, or preview model IDs
@@ -674,6 +677,97 @@ def collect_claude(home, year, daily, hourly, candidate_prompts):
     return out
 
 
+def collect_cursor_usage(path, start_date, end_date, daily, hourly):
+    """Read one personal dashboard export. Never copy labels or identifiers to the deck."""
+    member = None
+    cloud_ids = set()
+    active = set()
+    events = tokens = cloud_events = cloud_tokens = unpriced = free = missing_tokens = 0
+    kinds = {"included": "included", "on-demand": "on_demand", "credit": "credit"}
+    costs = collections.defaultdict(Decimal)
+    with open(path, encoding="utf-8-sig", newline="") as stream:
+        rows = csv.DictReader(stream, strict=True)
+        canonical = {name.casefold(): name for name in (
+            "Date", "User", "Total Tokens", "Cost", "Kind", "Cloud Agent ID",
+            "Service Account Name", "Service Account ID",
+        )}
+        headers = [canonical.get(h.strip().casefold(), h.strip()) for h in rows.fieldnames or []]
+        rows.fieldnames = headers
+        if len(set(headers)) != len(headers) or not {"Date", "Total Tokens"}.issubset(headers):
+            raise ValueError("Expected a Cursor usage events CSV with Date and Total Tokens.")
+        service_fields = ("Service Account Name", "Service Account ID")
+        if set(service_fields).intersection(headers) and "User" not in headers:
+            raise ValueError("Team exports must include the User column.")
+        for row in rows:
+            if (row["Date"] or "").strip().casefold().startswith("# export incomplete"):
+                raise ValueError("Cursor marked this export incomplete. Export a shorter date range.")
+            if None in row or None in row.values():
+                raise ValueError(f"Unexpected CSV field count on line {rows.line_num}.")
+            if any(row.get(key, "").strip() for key in service_fields):
+                raise ValueError("Export only your own Cursor events. Exclude service accounts.")
+            if "User" in row:
+                user = row["User"].strip().casefold()
+                if not user or (member is not None and member != user):
+                    raise ValueError("Filter the Cursor export to one identified member.")
+                member = user
+
+            dt = parse_iso(row["Date"].strip())
+            if dt is None:
+                raise ValueError(f"Invalid Cursor date on line {rows.line_num}.")
+            if not start_date <= dt.date() <= end_date:
+                continue
+            price = row.get("Cost", "").strip()
+            is_free = price.casefold() == "free"
+            raw_tokens = row["Total Tokens"].strip()
+            if not raw_tokens and (is_free or price in ("", "-")):
+                missing_tokens += 1
+            elif not re.fullmatch(r"[0-9]{1,18}", raw_tokens):
+                raise ValueError(f"Invalid Total Tokens on line {rows.line_num}.")
+            count = int(raw_tokens or 0)
+            events += 1
+            tokens += count  # The export already includes cached input and cloud usage.
+            agent = row.get("Cloud Agent ID", "").strip()
+            if agent:
+                cloud_ids.add(agent)
+                cloud_events += 1
+                cloud_tokens += count
+
+            day = dt.date().isoformat()
+            active.add(day)
+            daily[day]["cursor_events"] += 1
+            daily[day]["cursor_tokens"] += count
+            hourly[dt.hour] += 1
+
+            if is_free:
+                free += 1
+            elif re.fullmatch(r"\$?-?[0-9]{1,12}(?:\.[0-9]+)?", price):
+                kind = row.get("Kind", "").strip().casefold()
+                costs[kinds.get(kind, "other")] += Decimal(price.lstrip("$"))
+            else:
+                unpriced += 1
+
+    if not events:
+        raise ValueError("No Cursor events found in the requested local date range.")
+    return {
+        "usage_events": events,
+        "tokens_total": tokens,
+        "missing_token_events": missing_tokens,
+        "cloud_events": cloud_events,
+        "cloud_agents": len(cloud_ids),
+        "cloud_tokens": cloud_tokens,
+        "active_days": len(active),
+        "first_date": min(active),
+        "last_date": max(active),
+        "cost_usd": float(sum(costs.values())) if events > unpriced else None,
+        "included_usd": float(costs["included"]),
+        "on_demand_usd": float(costs["on_demand"]),
+        "credit_usd": float(costs["credit"]),
+        "other_usd": float(costs["other"]),
+        "free_events": free,
+        "unpriced_events": unpriced,
+    }
+
+
 def collect_cursor_and_ag(home, year, daily):
     cursor_commits = collections.Counter()
     ag_runs = collections.Counter()
@@ -1021,15 +1115,22 @@ def assign_archetype(headline, cost, ling, codex, peak_hour=11, weekend_active=0
     }
 
 
-def extract_all(home, year, user_name, extra_project_dirs=None):
+def extract_all(home, year, user_name, extra_project_dirs=None, cursor_usage_csv=None):
     today = datetime.date.today()
     end_date = min(today, datetime.date(year, 12, 31))
     start_date = datetime.date(year, 1, 1)
     days_elapsed = max(1, (end_date - start_date).days + 1)
 
-    daily = collections.defaultdict(lambda: {"cx": 0, "cl": 0, "cu": 0, "ag": 0, "gt": 0})
+    day_defaults = {"cx": 0, "cl": 0, "cu": 0, "ag": 0, "gt": 0}
+    if cursor_usage_csv:
+        day_defaults.update(cursor_events=0, cursor_tokens=0)
+    daily = collections.defaultdict(day_defaults.copy)
     hourly = collections.Counter()
     candidate_prompts = []
+
+    cursor = None
+    if cursor_usage_csv:
+        cursor = collect_cursor_usage(cursor_usage_csv, start_date, end_date, daily, hourly)
 
     codex = collect_codex(home, year, daily, hourly, candidate_prompts)
     claude = collect_claude(home, year, daily, hourly, candidate_prompts)
@@ -1055,6 +1156,7 @@ def extract_all(home, year, user_name, extra_project_dirs=None):
         iso = d.isoformat()
         rec = daily[iso]
         score = rec["cx"] * 4 + rec["cl"] + rec["cu"] * 2 + rec["ag"] * 3 + rec["gt"] * 2
+        score += rec.get("cursor_events", 0)
         daily_list.append({"d": iso, "s": score, **rec})
         if score > best_day[1]:
             best_day = (iso, score)
@@ -1112,6 +1214,9 @@ def extract_all(home, year, user_name, extra_project_dirs=None):
             "cursor_commits": cursor_m[ym],
             "antigravity": ag_m[ym],
         })
+        if cursor:
+            for field in ("cursor_events", "cursor_tokens"):
+                eras[-1][field] = sum(v[field] for k, v in daily.items() if k.startswith(ym))
 
     total_tokens = codex["tokens_total"] + claude["tokens_total"]
     codex_usd = round(codex["api_cost_usd"])
@@ -1132,7 +1237,9 @@ def extract_all(home, year, user_name, extra_project_dirs=None):
         detected_agents.append({"name": "Codex", "detail": f"{codex['main_threads']} threads"})
     if claude["sessions"] > 0 or claude["cli_prompts"] > 0:
         detected_agents.append({"name": "Claude Code", "detail": f"{claude['sessions']} sessions"})
-    if sum(cursor_m.values()) > 0 or os.path.isdir(os.path.join(home, ".cursor")):
+    if cursor:
+        detected_agents.append({"name": "Cursor", "detail": f"{cursor['usage_events']:,} usage events"})
+    elif sum(cursor_m.values()) > 0 or os.path.isdir(os.path.join(home, ".cursor")):
         detected_agents.append({"name": "Cursor", "detail": "Local AI IDE"})
     if sum(ag_m.values()) > 0:
         detected_agents.append({"name": "Antigravity", "detail": f"{sum(ag_m.values())} conversations"})
@@ -1209,6 +1316,10 @@ def extract_all(home, year, user_name, extra_project_dirs=None):
         "lattes_equiv": max(1, round(total_usd / 7)),
     }
 
+    if cursor:
+        # No per-repo attribution or comparable API list price in a usage export.
+        headline["cursor_tokens"] = cursor["tokens_total"]
+        headline["total_tokens"] += cursor["tokens_total"]
     archetype = assign_archetype(
         headline,
         market_cost,
@@ -1216,7 +1327,7 @@ def extract_all(home, year, user_name, extra_project_dirs=None):
         codex,
         peak_hour=peak_hour,
         weekend_active=weekend_active,
-        unified_models=unified_models,
+        unified_models=unified,
     )
 
     data = {
@@ -1271,6 +1382,19 @@ def extract_all(home, year, user_name, extra_project_dirs=None):
         "git": git_data,
         "archetype": archetype,
     }
+
+    if cursor:
+        data["cursor"] = cursor
+        peak = data["wildest_day"]
+        peak["cursor_events"] = daily[wd_iso]["cursor_events"]
+        peak["cursor_tokens"] = daily[wd_iso]["cursor_tokens"]
+        peak["tokens_total"] += peak["cursor_tokens"]
+        if peak["cursor_events"]:
+            peak["timeline"].insert(0, {
+                "time": "All Day", "tool": "Cursor",
+                "title": f"{peak['cursor_events']:,} Cursor usage events",
+                "detail": f"{peak['cursor_tokens']:,} tokens",
+            })
 
     candidates = {
         "spicy_candidates": spicy_c,
@@ -1327,14 +1451,29 @@ def main():
     parser.add_argument("--year", type=int, default=2026, help="Calendar year to analyze (default: 2026)")
     parser.add_argument("--name", type=str, default=None, help="Display name for your Wrapped")
     parser.add_argument("--projects-dir", action="append", default=[], help="Extra directory containing git repos")
+    parser.add_argument("--cursor-usage-csv", help="Path to one personal Cursor usage events CSV")
     parser.add_argument("--web-dir", type=str, default=default_web, help="Path to web viewer directory")
     parser.add_argument("--out", type=str, default=None, help="Output JSON path (default: <web-dir>/data/wrapped-2026.json)")
     parser.add_argument("--candidates", type=str, default=None, help="Optional path to write candidate prompts for agent curation")
     parser.add_argument("--serve", action="store_true", help="Launch local HTTP server and open browser after extracting")
+    parser.add_argument("--no-serve", action="store_false", dest="serve", help="Extract without starting the viewer")
     parser.add_argument("--serve-only", action="store_true", help="Serve existing web-dir without re-extracting")
     parser.add_argument("--port", type=int, default=4173, help="Preferred localhost port (default: 4173)")
     parser.add_argument("--no-open", action="store_true", help="Do not auto-open browser when serving")
     args = parser.parse_args()
+
+    out_path = args.out or os.path.join(args.web_dir, "data", "wrapped-2026.json")
+    if args.cursor_usage_csv:
+        if args.serve_only:
+            parser.error("--serve-only skips extraction. Use --serve to import Cursor usage.")
+        source = Path(args.cursor_usage_csv).absolute()
+        web = Path(args.web_dir).absolute()
+        if any(root in path.parents for path in (source, source.resolve())
+               for root in (web, web.resolve())):
+            parser.error("Keep the private Cursor CSV outside the viewer directory.")
+        for target in (out_path, args.candidates):
+            if target and Path(target).exists() and source.exists() and source.samefile(target):
+                parser.error("Choose output paths separate from the private Cursor CSV.")
 
     if args.serve_only:
         serve_web(args.web_dir, preferred_port=args.port, open_browser=not args.no_open)
@@ -1342,18 +1481,21 @@ def main():
 
     home = os.path.expanduser("~")
     user_name = detect_user_name(args.name)
-    out_path = args.out or os.path.join(args.web_dir, "data", "wrapped-2026.json")
     os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
 
     print(f"Scanning local {args.year} AI activity for {user_name} (100% read-only, zero uploads)...")
-    data, candidates = extract_all(home, args.year, user_name, extra_project_dirs=args.projects_dir)
+    try:
+        data, candidates = extract_all(home, args.year, user_name, extra_project_dirs=args.projects_dir,
+                                       cursor_usage_csv=args.cursor_usage_csv)
+    except (csv.Error, OSError, ValueError) as exc:
+        parser.error(str(exc))
 
     with open(out_path, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=2)
     print(f"Wrote {out_path}")
     print(
         f"Summary: {data['headline']['total_tokens']:,} tokens · "
-        f"${data['headline']['api_market_value_usd']:,} est. API value · "
+        f"${data['headline']['api_market_value_usd']:,} est. API value for Codex and Claude Code · "
         f"{data['headline']['active_days']} active days · "
         f"{data['headline']['git_commits']:,} git commits · "
         f"Archetype: {data['archetype']['title']}"

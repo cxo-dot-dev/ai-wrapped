@@ -49,13 +49,25 @@ npx @cxo-dot-dev/ai-wrapped
 
 ---
 
+### Optional Cursor usage across machines
+
+If you already have a personal Cursor **Usage events** export, point the extractor at one complete CSV. The import runs offline. No credentials, browser automation or API calls are required.
+
+```bash
+python3 scripts/extract.py --cursor-usage-csv "$HOME/Downloads/usage.csv" --serve
+```
+
+[How to export and check your Cursor data](SKILL.md#cursor-on-more-than-one-machine). Keep the CSV outside the repository and the served folder. It can contain names, emails, repository details and agent IDs. Team exports must be filtered to your own account. The importer rejects multiple members, service accounts and exports marked incomplete.
+
+The importer uses local calendar dates and the **Total Tokens** column, including cache. Cloud usage is a subset of that total. Cursor cost fields describe usage. They do not establish what you paid. The CSV contains no prompt text.
+
 ## What It Scans (Read-Only)
 
 | Source | Local Path | What’s Extracted |
 |---|---|---|
 | **Claude Code** | `~/.claude/projects`, `~/.claude/history.jsonl`, `~/.claude/scheduled-tasks` | Sessions, turns, token buckets, public model mix, slash commands, subagents, prompt style |
 | **Codex** | `~/.codex/state_5.sqlite`, `~/.codex/thread_history_1.sqlite` | Threads, agent runtime hours, token spend, reasoning effort, named subagent cast, Guardian reviews |
-| **Cursor** | `~/.cursor/ai-tracking`, `~/.cursor/projects` | Scored AI commits, Composer sessions, monthly era activity |
+| **Cursor** | `~/.cursor/ai-tracking`, optional personal usage CSV | Scored AI commits plus exported events, tokens, unique cloud agents and usage costs when available |
 | **Antigravity / Gemini** | `~/.gemini/antigravity-cli`, `~/.gemini/antigravity` | Conversation counts & active dates |
 | **Skills & MCPs** | `~/.agents/skills`, `~/.claude/skills`, `~/.codex/config.toml`, `~/.cursor/mcp.json` | Installed custom skills & connected tool ecosystem |
 | **Other Local AI Agents** | Auto-discovered by `SKILL.md` | Windsurf, OpenCode, Amp, Aider, Cline/Roo Code, Goose, Continue, Zed AI, Gemini CLI & any other local session logs your agent finds |

@@ -4,3 +4,4 @@ __pycache__/
 web/data/wrapped-2026.json
 tmp/
 *.zip
+*usage-events*.csv

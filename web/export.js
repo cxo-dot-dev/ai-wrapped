@@ -1,6 +1,7 @@
 // Gallery-Grade Collectible Poster & Per-Slide PNG Studio Renderer
 // CXO.DEV Swiss Editorial × 16-Bit Pixel Craft (Zero Gradients, Zero Full-Red Grounds)
 import { renderFleetScene, renderSlideVignette } from "./px-scenes.js";
+import { cursorActivity, cursorEras } from "./cursor.js";
 import { invaderCells, invaderInk } from "./invader.js";
 import { renderGraphic4x5 } from "./graphic-4x5-export.js";
 import { renderTallSlide } from "./tall-export.js";
@@ -636,7 +637,7 @@ export async function drawCollectiblePoster(canvas, d, { format = "4:5", themeKe
     const stW = (rw - stGap * 2) / 3;
     const stH = 128;
     [
-      { label: "TOKENS", val: fmtTokens(h.total_tokens), sub: "Codex + Claude", col: t.accent },
+      { label: "TOKENS", val: fmtTokens(h.total_tokens), sub: d.cursor ? "Incl. Cursor" : "Codex + Claude", col: t.accent },
       { label: "API VALUE", val: fmtUsdCompact(h.api_market_value_usd), sub: `${d.market_cost.roi_multiplier}× sub ROI`, col: t.accent2 },
       { label: "ACTIVE", val: `${h.active_days}d`, sub: `${h.longest_streak}d streak`, col: t.cardFg },
     ].forEach((s, i) => {
@@ -740,7 +741,7 @@ export async function drawCollectiblePoster(canvas, d, { format = "4:5", themeKe
   const boxW = (W - pad * 2 - gap * 2) / 3;
   const boxH = isTall ? 166 : 136;
   const stats = [
-    { label: "TOKENS PROCESSED", val: fmtTokens(h.total_tokens), sub: "Codex + Claude Code", col: t.accent },
+    { label: "TOKENS PROCESSED", val: fmtTokens(h.total_tokens), sub: d.cursor ? "Incl. Cursor" : "Codex + Claude Code", col: t.accent },
     { label: "API MARKET VALUE", val: fmtUsdCompact(h.api_market_value_usd), sub: `${d.market_cost.roi_multiplier}× sub ROI`, col: t.accent2 },
     { label: "ACTIVE IN 2026", val: `${h.active_days}d`, sub: `${h.longest_streak}-day streak`, col: t.cardFg },
   ];
@@ -1053,7 +1054,7 @@ export async function renderSlideCardCanvas(
       );
       drawStatRow(
         [
-          { label: "Tokens", val: fmtTokens(h.total_tokens), note: "Codex + Claude" },
+          { label: "Tokens", val: fmtTokens(h.total_tokens), note: d.cursor ? "Incl. Cursor" : "Codex + Claude" },
           { label: "API Value", val: fmtUsdCompact(h.api_market_value_usd), note: `${d.market_cost.roi_multiplier}× sub ROI` },
           { label: "Active", val: `${h.active_days}d`, note: `${h.longest_streak}d streak` },
         ],
@@ -1101,7 +1102,7 @@ export async function renderSlideCardCanvas(
 
       drawStatRow(
         [
-          { label: "Tokens", val: fmtTokens(h.total_tokens), note: "Codex + Claude" },
+          { label: "Tokens", val: fmtTokens(h.total_tokens), note: d.cursor ? "Incl. Cursor" : "Codex + Claude" },
           { label: "API Value", val: fmtUsdCompact(h.api_market_value_usd), note: `${d.market_cost.roi_multiplier}× sub ROI` },
           { label: "Active Days", val: `${h.active_days}d`, note: `${h.longest_streak}-day streak` },
         ],
@@ -1113,7 +1114,8 @@ export async function renderSlideCardCanvas(
     }
   } else if (slideId === "compute") {
     const cxPct = Math.round((h.codex_tokens / Math.max(h.total_tokens, 1)) * 100);
-    const clPct = 100 - cxPct;
+    const clPct = d.cursor ? Math.round(100 * h.claude_tokens / Math.max(1, h.total_tokens)) : 100 - cxPct;
+    const cursorLabel = d.cursor ? `Cursor ${fmtTokens(h.cursor_tokens)}` : "";
     const vig = makeSpotVignetteCanvas("compute", resolvedThemeKey);
 
     if (isWide) {
@@ -1124,11 +1126,15 @@ export async function renderSlideCardCanvas(
       ctx.fillText(fmtTokens(h.total_tokens), pad, topStart + 258);
       ctx.fillStyle = t.muted;
       ctx.font = '500 22px "Space Grotesk", -apple-system, sans-serif';
-      ctx.fillText(`Codex ${fmtTokens(h.codex_tokens)} (${cxPct}%)  ·  Claude Code ${fmtTokens(h.claude_tokens)} (${clPct}%)`, pad, topStart + 300);
+      ctx.fillText(`Codex ${fmtTokens(h.codex_tokens)} (${cxPct}%)  ·  Claude Code ${fmtTokens(h.claude_tokens)} (${clPct}%)${cursorLabel ? "  ·  " + cursorLabel : ""}`, pad, topStart + 300, leftW);
 
       // Split bar
       const barY = topStart + 324;
       drawSwissCard(ctx, pad, barY, leftW, 28, { fill: t.card, border: t.border, shadow: t.shadow, shadowOff: 4, borderW: 2 });
+      if (d.cursor) {
+        ctx.fillStyle = "#3AAF94";
+        ctx.fillRect(pad + 3, barY + 3, leftW - 6, 22);
+      }
       ctx.fillStyle = "#FF3707";
       ctx.fillRect(pad + 3, barY + 3, Math.round((leftW - 6) * (cxPct / 100)), 22);
       ctx.fillStyle = "#E7A92C";
@@ -1166,6 +1172,13 @@ export async function renderSlideCardCanvas(
       ctx.fillText(`CLAUDE CODE: ${fmtTokens(h.claude_tokens)} (${clPct}%)`, pad + contentW - 20, barY + 32);
       ctx.textAlign = "left";
       const innerW = contentW - 40;
+      if (d.cursor) {
+        ctx.textAlign = "center";
+        ctx.fillText(cursorLabel.toUpperCase(), W / 2, barY + 32);
+        ctx.textAlign = "left";
+        ctx.fillStyle = "#3AAF94";
+        ctx.fillRect(pad + 20, barY + 48, innerW, 18);
+      }
       ctx.fillStyle = "#FF3707";
       ctx.fillRect(pad + 20, barY + 48, Math.round(innerW * (cxPct / 100)), 18);
       ctx.fillStyle = "#E7A92C";
@@ -1198,7 +1211,7 @@ export async function renderSlideCardCanvas(
 
     if (isWide) {
       const leftW = 860;
-      drawEditorialHeadline(ctx, "Two AI labs’ CFOs just woke up in a *cold sweat.*", pad, topStart + 46, leftW, 52, t.fg, t.accentOnBg, 2);
+      drawEditorialHeadline(ctx, d.cursor ? "Estimated API value for *Codex and Claude Code.*" : "Two AI labs’ CFOs just woke up in a *cold sweat.*", pad, topStart + 46, leftW, 52, t.fg, t.accentOnBg, 2);
       ctx.fillStyle = t.fg;
       ctx.font = '700 124px "Space Grotesk", -apple-system, sans-serif';
       ctx.fillText(fmtUsd(c.total_usd), pad, topStart + 244);
@@ -1245,7 +1258,7 @@ export async function renderSlideCardCanvas(
       const vh = Math.round(vw * (9 / 16));
       drawPixelArtFramed(ctx, vig, vx, topStart + Math.round((availH - vh) / 2), vw, vh, t, { accentBorder: true });
     } else {
-      const ny = drawEditorialHeadline(ctx, "Two AI labs’ CFOs just woke up in a *cold sweat.*", pad, topStart + 50, contentW, isTall ? 62 : 54, t.fg, t.accentOnBg, 2);
+      const ny = drawEditorialHeadline(ctx, d.cursor ? "Estimated API value for *Codex and Claude Code.*" : "Two AI labs’ CFOs just woke up in a *cold sweat.*", pad, topStart + 50, contentW, isTall ? 62 : 54, t.fg, t.accentOnBg, 2);
       ctx.fillStyle = t.fg;
       ctx.font = `700 ${isTall ? 142 : 124}px "Space Grotesk", -apple-system, sans-serif`;
       ctx.fillText(fmtUsd(c.total_usd), pad, ny + (isTall ? 138 : 118));
@@ -1629,7 +1642,7 @@ export async function renderSlideCardCanvas(
     // Stacked bars Jan–Dec
     const maxCodex = Math.max(...d.eras.map((m) => m.codex_main), 1);
     const maxClaude = Math.max(...d.eras.map((m) => m.claude_cli + m.claude_sessions * 4), 1);
-    const maxCursor = Math.max(...d.eras.map((m) => Math.min(m.cursor_commits, 500)), 1);
+    const maxCursor = Math.max(...d.eras.map(cursorActivity), 1);
     const maxAg = Math.max(...d.eras.map((m) => m.antigravity), 1);
 
     const plotTop = chartY + 64;
@@ -1654,7 +1667,7 @@ export async function renderSlideCardCanvas(
       const scale = plotH / 215;
       const segs = [
         { h: Math.round(((m.claude_cli + m.claude_sessions * 4) / maxClaude) * 58 * scale), col: "#FF3707" },
-        { h: Math.round((Math.min(m.cursor_commits, 500) / maxCursor) * 42 * scale), col: "#3AAF94" },
+        { h: Math.round((cursorActivity(m) / maxCursor) * 42 * scale), col: "#3AAF94" },
         { h: Math.round((m.codex_main / maxCodex) * 65 * scale), col: "#E7A92C" },
         { h: Math.round((m.antigravity / maxAg) * 45 * scale), col: "#F744BD" },
       ].filter((s) => s.h > 0);
@@ -1677,7 +1690,7 @@ export async function renderSlideCardCanvas(
 
     const eraY = chartY + chartH + (isWide ? 24 : 30);
     drawStatRow(
-      [
+      d.cursor ? cursorEras(d.eras, fmtTokens) : [
         { label: "Q1 · Jan–Mar", val: "Claude+Cursor", note: "2,051 CLI prompts + Composer" },
         { label: "Q2–Q3 · Apr–Sep", val: "Codex 10×", note: "+ OpenClaw summer launch" },
         { label: "Q4 · Oct–Dec", val: "Agent Fleet", note: "548 Claude · 103 AG in Dec" },

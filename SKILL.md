@@ -50,6 +50,16 @@ git clone --depth 1 https://github.com/cxo-dot-dev/ai-wrapped.git ./ai-wrapped-2
      - **Git variations:** Check all folders where the user keeps repos and match both their `git config user.name` and `git config user.email` (or work + personal emails).
    - Patch or extend `web/data/wrapped-2026.json` (and `/tmp/ai-wrapped-candidates.json`) with the real numbers you discovered so every tool they actually used is accurately represented.
 
+### Cursor on more than one machine
+
+Keep the whole analysis offline. Local AI tracking records scored commits. A personal **Usage events** CSV can fill in usage from other machines and Cloud Agents. Chat history is a separate source.
+
+1. If the user supplies a personal export, add `--cursor-usage-csv "/path/to/usage.csv"` to the extraction command above. Otherwise continue with local history and state the coverage. Never request an API key, read cookies, open the dashboard automatically, or search Downloads for private exports.
+2. To explain how to get the file, direct the user to [Cursor Usage](https://cursor.com/dashboard/usage). In a team workspace, select **Filter usage → Member → your own account (you)**. Check the member and date range above **Usage events**, then choose **More actions for usage events → Export CSV**. Use the usage date picker, which can use UTC. Include the UTC days on either side of the local year if needed. Save one complete export outside the web directory and the checkout.
+3. If the export says it stopped early, discard that attempt and re-export. Check the first and last local dates, event count, and any missing token or cost fields. Cloud Agent IDs count distinct observed agents. Cloud tokens and cached tokens are already in Total Tokens. Never add a second copy from another machine, an overlapping export, or a per-agent report. Show Cursor's usage cost separately from estimated API value. Included usage, credits, and on-demand entries describe the export, not an invoice.
+4. For prompt highlights, inspect local `~/.cursor/projects/*/agent-transcripts/` and local conversation storage read-only. In JSONL, take the user's own text from user turns (often inside `<user_query>`). Exclude injected context, system notices, automated requests, subagents and tool results. Deduplicate mirrored turns by conversation and message ID, or by normalized text within the same conversation when IDs are missing. Check actual message timestamps. A file's modification date or chat update time cannot date an individual turn. A cached cloud conversation may only have a title. Never infer a prompt from that title, a usage row or a commit.
+5. The CSV importer does not read prompts. If adding verified Cursor messages to the local prompt sample, apply the same privacy checks as in Step 3, recompute prompt statistics from the combined sample, and report its coverage separately. Keep raw transcripts and the CSV out of the viewer, commits and exports.
+
 ### Step 2b: Discover Any Other Local AI Tools & Sessions You’re Aware Of
 Do **not** stop at just the built-in paths in `extract.py`! Check read-only for any other local AI coding / agent session logs on the user's machine (including your own agent's local history if different), such as:
 - **Windsurf** (`~/.codeium/windsurf`)

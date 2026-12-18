@@ -5,6 +5,7 @@
 //   pop-art pixel invaders, real brand logo tiles & quilts, zero full-red grounds, zero gradients
 
 import { renderFleetScene, renderSlideVignette } from "./px-scenes.js";
+import { cursorActivity, cursorEras } from "./cursor.js";
 import { invaderCells, invaderInk } from "./invader.js";
 import { preloadBrandLogos, drawBrandTile, providerToBrandKey, matchToolKey } from "./logo-canvas.js";
 
@@ -358,7 +359,7 @@ export async function renderGraphic4x5(canvas, slideId, d, { themeKey = "auto", 
   } else if (slideId === "compute") {
     drawSafeHeader(ctx, p, idx, total, "COMPUTE SCALE // HAZARD PAY");
 
-    const hrs = fmtInt(h.agent_runtime_hours);
+    const hrs = fmtInt(d.cursor ? d.cursor.active_days : h.agent_runtime_hours);
     ctx.fillStyle = p.isLight ? "#1B1B18" : "#E7A92C";
     ctx.font = '700 194px "Space Grotesk", sans-serif';
     ctx.fillText(hrs, M - 10, 326);
@@ -366,24 +367,24 @@ export async function renderGraphic4x5(canvas, slideId, d, { themeKey = "auto", 
 
     ctx.fillStyle = p.fg;
     ctx.font = '700 66px "Space Grotesk", sans-serif';
-    ctx.fillText("AGENT HRS", M + hrsW, 266);
+    ctx.fillText(d.cursor ? "CURSOR DAYS" : "AGENT HRS", M + hrsW, 266);
     ctx.fillStyle = p.isLight ? "#FF3707" : "#E7A92C";
     ctx.font = '700 25px "JetBrains Mono", monospace';
-    ctx.fillText(`= ${h.agent_runtime_days || 0} FULL 24H DAYS`, M + hrsW, 318);
+    ctx.fillText(d.cursor ? `${fmtInt(d.cursor.usage_events)} USAGE EVENTS` : `= ${h.agent_runtime_days || 0} FULL 24H DAYS`, M + hrsW, 318);
 
     ctx.fillStyle = p.fg;
     ctx.font = 'italic 400 64px "Instrument Serif", Georgia, serif';
-    ctx.fillText("Your MacBook deserves hazard pay.", M, 404);
+    ctx.fillText(d.cursor ? `${fmtTokens(h.total_tokens)} tokens including cache.` : "Your MacBook deserves hazard pay.", M, 404);
 
     drawPixelFrame(ctx, makeVig("compute", resolvedTheme, sceneOpts), M, 450, CW, 464, p, { borderCol: p.isLight ? "#1B1B18" : "#FAFAF8", shadowOff: 14 });
 
     const splitY = 964, splitH = 112;
     const tot = Math.max(h.total_tokens || 1, 1);
     const codexShare = Math.round(((h.codex_tokens || 0) / tot) * 100);
-    const claudeShare = Math.max(0, 100 - codexShare);
+    const claudeShare = d.cursor ? Math.round(100 * h.claude_tokens / tot) : Math.max(0, 100 - codexShare);
     const visualRatio = Math.max(0.32, Math.min(0.70, (h.codex_tokens || 0) / tot));
-    const leftW = Math.round(CW * visualRatio);
-    const rightW = CW - leftW;
+    const leftW = Math.round(CW * (d.cursor ? 1 / 3 : visualRatio));
+    const rightW = d.cursor ? leftW : CW - leftW;
 
     ctx.fillStyle = p.shadow;
     ctx.fillRect(M + 10, splitY + 10, CW, splitH);
@@ -391,6 +392,17 @@ export async function renderGraphic4x5(canvas, slideId, d, { themeKey = "auto", 
     ctx.fillRect(M, splitY, leftW, splitH);
     ctx.fillStyle = "#FF3707";
     ctx.fillRect(M + leftW, splitY, rightW, splitH);
+    if (d.cursor) {
+      const x = M + leftW + rightW;
+      ctx.fillStyle = "#3AAF94";
+      ctx.fillRect(x, splitY, M + CW - x, splitH);
+      drawBrandTile(ctx, logos, "cursor", x + 18, splitY + 28, 56, { border: "#1B1B18", borderWidth: 3 });
+      ctx.fillStyle = "#1B1B18";
+      ctx.font = '700 38px "Space Grotesk", sans-serif';
+      ctx.fillText(fmtTokens(h.cursor_tokens), x + 86, splitY + 60);
+      ctx.font = '700 16px "JetBrains Mono", monospace';
+      ctx.fillText(`CURSOR (${Math.round(100 * h.cursor_tokens / tot)}%)`, x + 86, splitY + 88);
+    }
     ctx.strokeStyle = p.isLight ? "#1B1B18" : "#FAFAF8";
     ctx.lineWidth = 4;
     ctx.strokeRect(M, splitY, CW, splitH);
@@ -413,14 +425,16 @@ export async function renderGraphic4x5(canvas, slideId, d, { themeKey = "auto", 
     const totalSess = (h.total_sessions_direct || 0) + (h.total_subagents_and_reviews || 0);
     ctx.fillStyle = p.isLight ? "#1B1B18" : "#E7A92C";
     ctx.font = '700 22px "JetBrains Mono", monospace';
-    ctx.fillText(`CLAUDE OUTPUT: ${fmtInt(h.novels_written_equiv)} FULL NOVELS  ·  ${fmtInt(totalSess)} TOTAL SESSIONS`, M, 1152);
+    ctx.fillText(d.cursor
+      ? `${fmtInt(d.cursor.cloud_agents)} CLOUD AGENT IDS  ·  ${fmtTokens(d.cursor.cloud_tokens)} TOKENS WITHIN CURSOR`
+      : `CLAUDE OUTPUT: ${fmtInt(h.novels_written_equiv)} FULL NOVELS  ·  ${fmtInt(totalSess)} TOTAL SESSIONS`, M, 1152);
 
   // ------------------------------------------------------------------
   // 03 COST — Giant API Bill + ROI Stamp + Coin Vault + Brand Chips
   // ------------------------------------------------------------------
   } else if (slideId === "cost") {
     const mc = d.market_cost || {};
-    drawSafeHeader(ctx, p, idx, total, "THE TAB YOU DIDN’T PAY");
+    drawSafeHeader(ctx, p, idx, total, d.cursor ? "ESTIMATED API VALUE // LOCAL LOGS ONLY" : "THE TAB YOU DIDN’T PAY");
 
     ctx.fillStyle = p.fg;
     ctx.font = '700 208px "Space Grotesk", sans-serif';
@@ -432,8 +446,8 @@ export async function renderGraphic4x5(canvas, slideId, d, { themeKey = "auto", 
 
     ctx.fillStyle = p.fg;
     ctx.font = 'italic 400 62px "Instrument Serif", Georgia, serif';
-    ctx.fillText("Two AI labs’ CFOs just woke up", M, 420);
-    ctx.fillText("in a cold sweat.", M, 482);
+    ctx.fillText(d.cursor ? "Codex and Claude Code." : "Two AI labs’ CFOs just woke up", M, 420);
+    ctx.fillText(d.cursor ? "Cursor usage priced separately." : "in a cold sweat.", M, 482);
 
     drawPixelFrame(ctx, makeVig("coins", resolvedTheme, sceneOpts), M, 524, CW, 482, p, { borderCol: p.isLight ? "#1B1B18" : "#FAFAF8", shadowOff: 14 });
 
@@ -451,7 +465,9 @@ export async function renderGraphic4x5(canvas, slideId, d, { themeKey = "auto", 
     ctx.fillStyle = "#E7A92C";
     ctx.font = '700 20px "JetBrains Mono", monospace';
     ctx.fillText(
-      fitText(ctx, `CACHE SAVED ${fmtUsd(mc.cache_saved_usd)}  ·  ${mc.macbooks_equiv || 0} MACBOOK PROS  ·  ${fmtInt(mc.lattes_equiv)} LATTES`, CW - 44),
+      fitText(ctx, d.cursor
+        ? `CURSOR  ·  ${fmtInt(d.cursor.usage_events)} EVENTS  ·  ${!privacy && d.cursor.cost_usd != null ? fmtUsd(d.cursor.cost_usd) + " REPORTED VALUE" : fmtTokens(d.cursor.tokens_total) + " TOKENS"}`
+        : `CACHE SAVED ${fmtUsd(mc.cache_saved_usd)}  ·  ${mc.macbooks_equiv || 0} MACBOOK PROS  ·  ${fmtInt(mc.lattes_equiv)} LATTES`, CW - 44),
       M + 22, 1160
     );
 
@@ -549,7 +565,7 @@ export async function renderGraphic4x5(canvas, slideId, d, { themeKey = "auto", 
     const badges = [
       { k: "codex", txt: `${fmtInt(w.codex_subagents)} agents` },
       { k: "claude", txt: `${fmtInt(w.claude_msgs)} msgs` },
-      { k: "antigravity", txt: `${fmtInt(w.antigravity_runs)} runs` },
+      w.cursor_events ? { k: "cursor", txt: `${fmtInt(w.cursor_events)} events` } : { k: "antigravity", txt: `${fmtInt(w.antigravity_runs)} runs` },
     ];
     let bx = M + 274;
     badges.forEach((b) => {
@@ -639,7 +655,7 @@ export async function renderGraphic4x5(canvas, slideId, d, { themeKey = "auto", 
     const eras = d.eras || [];
     const maxCx = Math.max(...eras.map((m) => m.codex_main || 0), 1);
     const maxCl = Math.max(...eras.map((m) => (m.claude_cli || 0) + (m.claude_sessions || 0) * 4), 1);
-    const maxCu = Math.max(...eras.map((m) => Math.min(m.cursor_commits || 0, 500)), 1);
+    const maxCu = Math.max(...eras.map(cursorActivity), 1);
     const maxAg = Math.max(...eras.map((m) => m.antigravity || 0), 1);
 
     const colGap = 14;
@@ -650,7 +666,7 @@ export async function renderGraphic4x5(canvas, slideId, d, { themeKey = "auto", 
     eras.forEach((m, i) => {
       const bx = chartX + 28 + i * (colW + colGap);
       const sCl = Math.round((((m.claude_cli || 0) + (m.claude_sessions || 0) * 4) / maxCl) * (maxBarH * 0.30));
-      const sCu = Math.round((Math.min(m.cursor_commits || 0, 500) / maxCu) * (maxBarH * 0.22));
+      const sCu = Math.round((cursorActivity(m) / maxCu) * (maxBarH * 0.22));
       const sCx = Math.round(((m.codex_main || 0) / maxCx) * (maxBarH * 0.34));
       const sAg = Math.round(((m.antigravity || 0) / maxAg) * (maxBarH * 0.14));
       let curY = baseY;
@@ -674,6 +690,9 @@ export async function renderGraphic4x5(canvas, slideId, d, { themeKey = "auto", 
       { q: "Q2–Q3 · APR–SEP", t: "AGENT RAMP", bg: "#E7A92C", fg: "#1B1B18" },
       { q: "Q4 · OCT–DEC", t: "PARALLEL FLEET", bg: "#FAFAF8", fg: "#1B1B18" },
     ];
+    if (d.cursor) {
+      cursorEras(eras, fmtTokens).forEach(({ val }, i) => { eras3[i].t = `${val} Cursor tokens`; });
+    }
     const ew = (CW - 28) / 3;
     eras3.forEach((e, i) => {
       const ex = M + i * (ew + 14);
@@ -1456,8 +1475,8 @@ export async function renderGraphic4x5(canvas, slideId, d, { themeKey = "auto", 
 
     const sw = (CW - 28) / 3;
     [
-      { k: "TOKENS",    v: fmtTokens(h.total_tokens),           s: "Codex + Claude", c: "#FF3707", bg: "#141412", fg: "#FAFAF8" },
-      { k: "API VALUE", v: fmtUsdShort(h.api_market_value_usd), s: `${d.market_cost?.roi_multiplier || 1}× Sub ROI`, c: "#E7A92C", bg: "#141412", fg: "#FAFAF8" },
+      { k: "TOKENS",    v: fmtTokens(h.total_tokens),           s: d.cursor ? "Incl. Cursor" : "Codex + Claude", c: "#FF3707", bg: "#141412", fg: "#FAFAF8" },
+      { k: "API VALUE", v: fmtUsdShort(h.api_market_value_usd), s: d.cursor ? "Local logs" : `${d.market_cost?.roi_multiplier || 1}× Sub ROI`, c: "#E7A92C", bg: "#141412", fg: "#FAFAF8" },
       { k: "ACTIVE",    v: `${h.active_days || 0}d`,            s: `${h.longest_streak || 0}-day streak`, c: "#1B1B18", bg: "#E7A92C", fg: "#1B1B18" },
     ].forEach((st, i) => {
       const bx = M + i * (sw + 14);

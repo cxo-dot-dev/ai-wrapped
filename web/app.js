@@ -9,6 +9,7 @@ import {
   FORMAT_DIMS,
 } from "./export.js";
 import { renderFleetScene, playPixelTransition, spawnEmojiEffect } from "./px-scenes.js";
+import { cursorActivity, cursorEras } from "./cursor.js";
 import { invaderCells, invaderInk } from "./invader.js";
 
 const INVADER_COLORS_LIGHT = {
@@ -161,8 +162,12 @@ function buildSocialSummary(d) {
   const topModels = (d.unified_models || []).slice(0, 5).map((m) => m.model).join(", ");
   return [
     `My 2026 AI Wrapped (${d.archetype.title}) via cxo.dev/wrapped:`,
-    `• ${fmtTokens(h.total_tokens)} tokens processed (${fmtUsd(h.api_market_value_usd)} in API market value · ${d.market_cost.roi_multiplier}× sub arbitrage)`,
-    `• ${fmtInt(h.agent_runtime_hours)} hrs (${h.agent_runtime_days} full days) of agent runtime`,
+    d.cursor
+      ? `• ${fmtTokens(h.total_tokens)} tokens including cache · ${fmtTokens(h.cursor_tokens)} via Cursor`
+      : `• ${fmtTokens(h.total_tokens)} tokens processed (${fmtUsd(h.api_market_value_usd)} in API market value · ${d.market_cost.roi_multiplier}× sub arbitrage)`,
+    d.cursor
+      ? `• ${fmtInt(d.cursor.usage_events)} Cursor events · ${fmtInt(d.cursor.cloud_agents)} distinct cloud agent IDs`
+      : `• ${fmtInt(h.agent_runtime_hours)} hrs (${h.agent_runtime_days} full days) of agent runtime`,
     `• Active ${h.active_days}/${d.meta.days_elapsed} days (${h.longest_streak}-day streak)`,
     topModels ? `• Top Models: ${topModels}` : null,
     `• ${h.delegation_token_pct}% delegated across ${d.codex.subagent_unique_names || 0} named subagents`,
@@ -226,7 +231,7 @@ function renderProgress() {
 /* ---------- Individual Slide Renderers ---------- */
 function renderCover(d) {
   const h = d.headline;
-  const coverTools = ["Claude Code", "Codex", "Cursor", "Antigravity", "OpenClaw", "GitHub"];
+  const coverTools = d.cursor ? d.ecosystem.tool_stack.flatMap(group => group.tools.map(tool => tool.name)) : ["Claude Code", "Codex", "Cursor", "Antigravity", "OpenClaw", "GitHub"];
   const toolBadges = coverTools
     .map(
       (name) => `
@@ -242,7 +247,7 @@ function renderCover(d) {
       <div class="cover-top-row">
         <div class="kicker">
           <span class="kicker-pill cover-pill-accent">AI WRAPPED 2026</span>
-          <span>JAN 1 – DEC 17 · LOCAL RECEIPTS</span>
+          <span>${d.cursor ? "LOCAL LOGS + CURSOR EXPORT" : "JAN 1 – DEC 17 · LOCAL RECEIPTS"}</span>
         </div>
         <div class="cover-live-status">
           <span class="cover-live-dot" aria-hidden="true"></span>
@@ -258,7 +263,8 @@ function renderCover(d) {
             <span class="accent-red"><em>2026</em></span>
           </h1>
           <p class="cover-hook">
-            <strong>${fmtTokens(h.total_tokens)} tokens.</strong> <strong>${fmtUsd(h.api_market_value_usd)}</strong> in API damage. <strong>${d.linguistics.slop_callouts}</strong> slop roasts. One MacBook fan fighting for its life.
+            ${d.cursor ? `<strong>${fmtTokens(h.total_tokens)} tokens.</strong> Cursor accounted for <strong>${fmtTokens(h.cursor_tokens)}</strong> across ${fmtInt(d.cursor.active_days)} active days.` :
+              `<strong>${fmtTokens(h.total_tokens)} tokens.</strong> <strong>${fmtUsd(h.api_market_value_usd)}</strong> in API damage. <strong>${d.linguistics.slop_callouts}</strong> slop roasts. One MacBook fan fighting for its life.`}
           </p>
 
           <div class="cover-stat-strip">
@@ -267,8 +273,8 @@ function renderCover(d) {
               <div class="cover-stat-lbl">TOKENS</div>
             </div>
             <div class="cover-stat-card bar-gold">
-              <div class="cover-stat-val accent-gold">${fmtUsdCompact(h.api_market_value_usd)}</div>
-              <div class="cover-stat-lbl">API VALUE</div>
+              <div class="cover-stat-val accent-gold">${d.cursor ? fmtTokens(h.cursor_tokens) : fmtUsdCompact(h.api_market_value_usd)}</div>
+              <div class="cover-stat-lbl">${d.cursor ? "VIA CURSOR" : "API VALUE"}</div>
             </div>
             <div class="cover-stat-card bar-paper">
               <div class="cover-stat-val">${h.active_days}d</div>
@@ -288,7 +294,7 @@ function renderCover(d) {
           <canvas id="coverPxCanvas" class="px-stage-canvas" aria-label="Animated 16-bit Fleet Commander pixel diorama"></canvas>
           <div class="cover-stage-caption">
             <span class="cover-stage-archetype">👑 ${escapeHtml(d.archetype.title)}</span>
-            <span class="cover-stage-meta">${d.codex.subagent_unique_names || 159} CREW · ${h.skills_installed} SKILLS</span>
+            <span class="cover-stage-meta">${d.codex.subagent_unique_names || (d.cursor ? 0 : 159)} CREW · ${h.skills_installed} SKILLS</span>
           </div>
         </div>
       </div>
@@ -312,14 +318,15 @@ function renderCompute(d) {
       <div>
         <div class="mega-num accent-gold">${fmtTokens(h.total_tokens)}</div>
         <p class="hero-sub">
-          Tokens processed locally across Codex (<strong>${fmtTokens(h.codex_tokens)}</strong>) and Claude Code (<strong>${fmtTokens(h.claude_tokens)}</strong>) — basically a small datacenter pretending to be a laptop.
+          ${d.cursor ? `Tokens including cache across Cursor (<strong>${fmtTokens(h.cursor_tokens)}</strong>), Codex (<strong>${fmtTokens(h.codex_tokens)}</strong>) and Claude Code (<strong>${fmtTokens(h.claude_tokens)}</strong>).` :
+            `Tokens processed locally across Codex (<strong>${fmtTokens(h.codex_tokens)}</strong>) and Claude Code (<strong>${fmtTokens(h.claude_tokens)}</strong>) — basically a small datacenter pretending to be a laptop.`}
         </p>
       </div>
       <div class="grid-3">
         <div class="glass-box">
           <div class="stat-label">Codex Agent Runtime</div>
           <div class="stat-value accent-gold">${fmtInt(h.agent_runtime_hours)} hrs</div>
-          <div class="stat-note"><strong>${h.agent_runtime_days} full 24-hour days</strong> across ${fmtInt(d.codex.turns_count)} turns (~40 workweeks of AI labor).</div>
+          <div class="stat-note"><strong>${h.agent_runtime_days} full 24-hour days</strong> across ${fmtInt(d.codex.turns_count)} turns${d.cursor ? "" : " (~40 workweeks of AI labor)"}.</div>
         </div>
         <div class="glass-box">
           <div class="stat-label">Claude Output Generated</div>
@@ -327,16 +334,47 @@ function renderCompute(d) {
           <div class="stat-note">Pure generated output — roughly <strong>${fmtInt(h.novels_written_equiv)} full-length novels</strong> (zero of them licensed by Penguin).</div>
         </div>
         <div class="glass-box">
+          ${d.cursor ? `
+          <div class="stat-label">Cursor Cloud Agents</div>
+          <div class="stat-value">${fmtInt(d.cursor.cloud_agents)}</div>
+          <div class="stat-note">Distinct IDs across ${fmtInt(d.cursor.cloud_events)} events. Their <strong>${fmtTokens(d.cursor.cloud_tokens)} tokens</strong> count toward Cursor’s total.</div>` : `
           <div class="stat-label">Sessions &amp; Spawns</div>
           <div class="stat-value">${fmtInt(h.total_sessions_direct + h.total_subagents_and_reviews)}</div>
-          <div class="stat-note"><strong>${fmtInt(h.total_sessions_direct)}</strong> direct sessions + <strong>${fmtInt(h.total_subagents_and_reviews)}</strong> subagents &amp; Guardian reviews.</div>
+          <div class="stat-note"><strong>${fmtInt(h.total_sessions_direct)}</strong> direct sessions + <strong>${fmtInt(h.total_subagents_and_reviews)}</strong> subagents &amp; Guardian reviews.</div>`}
         </div>
       </div>
     </div>
   `;
 }
 
+function renderCursorCost(d) {
+  const c = d.cursor;
+  const showPrices = !state.privacy && c.cost_usd != null;
+  const usd = n => n.toLocaleString("en-US", { style: "currency", currency: "USD" });
+  const stats = showPrices
+    ? [["On-demand", usd(c.on_demand_usd)], ["Included", usd(c.included_usd)], ["Credit", usd(c.credit_usd)]]
+    : [["Active days", fmtInt(c.active_days)], ["Cursor tokens", fmtTokens(c.tokens_total)], ["Cloud agent IDs", fmtInt(c.cloud_agents)]];
+  return `
+    <div class="slide-content">
+      <div>
+        <div class="kicker"><span class="kicker-pill">02 // CURSOR USAGE</span><span>${fmtDateShort(c.first_date)} – ${fmtDateShort(c.last_date)}</span></div>
+        <h2 class="hero-title">Your Cursor <em>${showPrices ? "usage value" : "activity"}</em>.</h2>
+      </div>
+      <div>
+        <div class="mega-num" style="color:var(--cxo-ink)">${showPrices ? usd(c.cost_usd) : fmtInt(c.usage_events)}</div>
+        <p class="hero-sub">${showPrices
+          ? `Sum of reported costs across ${fmtInt(c.usage_events)} events. Included usage and credits can differ from what you paid. ${fmtInt(c.unpriced_events)} events had no price. Other costs totaled ${usd(c.other_usd)}.`
+          : "Usage events in your Cursor export. Each cloud agent can produce multiple events."}</p>
+      </div>
+      <div class="grid-3">${stats.map(([label, value]) => `
+        <div class="glass-box"><div class="stat-label">${label}</div><div class="stat-value">${value}</div></div>`).join("")}</div>
+      <div class="stat-note">Separate API estimates for local logs only · Codex ${fmtUsd(d.market_cost.codex_usd)} · Claude Code ${fmtUsd(d.market_cost.claude_usd)}</div>
+    </div>
+  `;
+}
+
 function renderCost(d) {
+  if (d.cursor) return renderCursorCost(d);
   const c = d.market_cost;
   const cxPct = Math.round((c.codex_usd / Math.max(c.total_usd, 1)) * 100);
   const clPct = 100 - cxPct;
@@ -399,7 +437,8 @@ function renderRhythm(d) {
     if (day.s >= 12) lv = 2;
     if (day.s >= 35) lv = 3;
     if (day.s >= 80) lv = 4;
-    const tip = `${fmtDateShort(day.d)}: ${day.cx} Codex · ${day.cl} Claude · ${day.gt} git commits`;
+    const cursor = d.cursor ? ` · ${fmtInt(day.cursor_events)} Cursor events · ${fmtTokens(day.cursor_tokens)} Cursor tokens` : "";
+    const tip = `${fmtDateShort(day.d)}: ${day.cx} Codex · ${day.cl} Claude · ${day.gt} git commits${cursor}`;
     return `<div class="hm-cell" data-lv="${lv}" data-tip="${escapeHtml(tip)}" title="${escapeHtml(tip)}"></div>`;
   }).join("");
 
@@ -430,7 +469,7 @@ function renderRhythm(d) {
         <div class="glass-box">
           <div class="stat-label">Active Streak</div>
           <div class="stat-value accent-gold">${h.longest_streak} days</div>
-          <div class="stat-note">${fmtDateShort(h.streak_start)} → ${fmtDateShort(h.streak_end)} (unbroken today).</div>
+          <div class="stat-note">${fmtDateShort(h.streak_start)} → ${fmtDateShort(h.streak_end)}${d.cursor ? "" : " (unbroken today)"}.</div>
         </div>
         <div class="glass-box">
           <div class="stat-label">Peak Build Hour</div>
@@ -497,9 +536,13 @@ function renderWildest(d) {
           <div class="stat-note">Triggering <strong>${fmtInt(w.claude_tools)}</strong> tool calls in a single day.</div>
         </div>
         <div class="glass-box">
+          ${w.cursor_events ? `
+          <div class="stat-label">Cursor</div>
+          <div class="stat-value">${fmtTokens(w.cursor_tokens)} tokens</div>
+          <div class="stat-note">${fmtInt(w.cursor_events)} usage events.</div>` : `
           <div class="stat-label">Antigravity Burst</div>
           <div class="stat-value">${fmtInt(w.antigravity_runs)} runs</div>
-          <div class="stat-note">All running in parallel on the exact same day.</div>
+          <div class="stat-note">All running in parallel on the exact same day.</div>`}
         </div>
       </div>
 
@@ -511,15 +554,16 @@ function renderWildest(d) {
 function renderEras(d) {
   const maxCodex = Math.max(...d.eras.map((m) => m.codex_main), 1);
   const maxClaude = Math.max(...d.eras.map((m) => m.claude_cli + m.claude_sessions * 4), 1);
-  const maxCursor = Math.max(...d.eras.map((m) => Math.min(m.cursor_commits, 500)), 1);
+  const maxCursor = Math.max(...d.eras.map(cursorActivity), 1);
   const maxAg = Math.max(...d.eras.map((m) => m.antigravity), 1);
 
   const cols = d.eras.map((m) => {
     const cClaude = Math.round(((m.claude_cli + m.claude_sessions * 4) / maxClaude) * 58);
-    const cCursor = Math.round((Math.min(m.cursor_commits, 500) / maxCursor) * 42);
+    const cCursor = Math.round((cursorActivity(m) / maxCursor) * 42);
     const cCodex = Math.round((m.codex_main / maxCodex) * 65);
     const cAg = Math.round((m.antigravity / maxAg) * 45);
-    const tip = `${m.label} 2026: Codex ${m.codex_main} threads | Claude ${m.claude_cli} CLI + ${m.claude_sessions} sessions | Cursor ${m.cursor_commits} scored | Antigravity ${m.antigravity}`;
+    const cursor = d.cursor ? `${fmtInt(m.cursor_events)} events · ${fmtTokens(m.cursor_tokens)} tokens` : `${m.cursor_commits} scored`;
+    const tip = `${m.label} 2026: Codex ${m.codex_main} threads | Claude ${m.claude_cli} CLI + ${m.claude_sessions} sessions | Cursor ${cursor} | Antigravity ${m.antigravity}`;
     return `
       <div class="era-col" title="${escapeHtml(tip)}">
         <div class="era-stack">
@@ -537,7 +581,7 @@ function renderEras(d) {
     <div class="slide-content">
       <div>
         <div class="kicker"><span class="kicker-pill">05 // YOUR 2026 ERAS</span><span>MULTI-TOOL EVOLUTION</span></div>
-        <h2 class="hero-title">Loyalty is overrated — you moved in <em>three distinct eras</em>.</h2>
+        <h2 class="hero-title">${d.cursor ? "Your stack, <em>month by month</em>." : "Loyalty is overrated — you moved in <em>three distinct eras</em>."}</h2>
       </div>
 
       <div>
@@ -551,6 +595,12 @@ function renderEras(d) {
       </div>
 
       <div class="grid-3">
+        ${d.cursor ? cursorEras(d.eras, fmtTokens).map(({ label, val, note }) => `
+          <div class="glass-box">
+            <div class="stat-label">${label}</div>
+            <div class="stat-value">${val} tokens</div>
+            <div class="stat-note">${note}</div>
+          </div>`).join("") : `
         <div class="glass-box">
           <div class="stat-label accent-coral">Q1 · Jan – Mar</div>
           <div class="stat-value" style="font-size:20px">Claude CLI + Cursor</div>
@@ -565,7 +615,7 @@ function renderEras(d) {
           <div class="stat-label accent-pink">Q4 · Oct – Dec</div>
           <div class="stat-value" style="font-size:20px">Parallel Agent Fleet</div>
           <div class="stat-note">Codex surges to <strong>229/mo</strong> + Guardian reviews; Claude hits <strong>548</strong> sessions in Nov; Antigravity rockets to <strong>103</strong> in Dec.</div>
-        </div>
+        </div>`}
       </div>
     </div>
   `;
@@ -614,7 +664,7 @@ function renderModels(d) {
       <div class="rank-list">${rowsHtml}</div>
 
       <div class="kicker" style="opacity:.68">
-        <span>COMBINED ACROSS CLAUDE CODE, CODEX &amp; ANTIGRAVITY · RANKED BY COMPUTE FOOTPRINT</span>
+        <span>${d.cursor ? "LOCAL LOGS ONLY · CURSOR MODEL NAMES OMITTED" : "COMBINED ACROSS CLAUDE CODE, CODEX &amp; ANTIGRAVITY · RANKED BY COMPUTE FOOTPRINT"}</span>
       </div>
     </div>
   `;
@@ -688,7 +738,7 @@ function renderDelegation(d) {
         <div class="glass-box">
           <div class="stat-label">Direct Sessions</div>
           <div class="stat-value">${fmtInt(h.total_sessions_direct)}</div>
-          <div class="stat-note">Conversations you initiated directly across Codex, Claude, Cursor &amp; Antigravity.</div>
+          <div class="stat-note">Conversations you initiated directly across ${d.cursor ? "Codex and Claude Code" : "Codex, Claude, Cursor &amp; Antigravity"}.</div>
         </div>
         <div class="glass-box">
           <div class="stat-label">Subagents Spawned</div>
